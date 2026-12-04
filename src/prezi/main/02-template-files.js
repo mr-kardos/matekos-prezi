@@ -18,10 +18,13 @@ async function readTemplate(buf) {
   let z, m;
   try { z = await JSZip.loadAsync(buf); m = JSON.parse(await z.file('manifest.json').async('string')); } catch (e) { m = null; }
   if (!m || m.app !== 'matekos-prezi-sablon' || !m.master) throw new Error('Ez nem Matekos Prezi sablonfájl (.mpsab).');
-  const md = {};
-  for (const [k, fn] of Object.entries(m.media ?? {})) { const ext = fn.split('.').pop(), mime = Object.keys(EXT).find(x => EXT[x] === ext) ?? 'application/octet-stream'; md[k] = `data:${mime};base64,` + await z.file(fn).async('base64'); }
-  const d = migrate({format: 'mprezi', version: m.version, size: m.size, master: m.master, templates: m.templates, styles: m.styles, font: m.font, slides: []});
-  return {t: {master: d.master, templates: d.templates, styles: m.styles, font: m.font}, media: md};
+  const {md, missing} = await unpackMedia(z, m.media), report = {n: 0};
+  let d;
+  try { d = cleanDoc(migrate({format: 'mprezi', version: m.version, size: m.size, master: m.master, templates: m.templates, styles: m.styles, font: m.font, slides: []}), report); }
+  catch (e) { throw new Error('A sablonfájl sérült.'); }
+  if (typeof m.font !== 'string' || !FONT_SETS[m.font]) delete m.font;
+  const note = damageNote(missing, report.n); if (note) setTimeout(() => toast('Figyelem: ' + note + '.', 9000), 700);
+  return {t: {master: d.master, templates: d.templates, styles: d.styles, font: m.font}, media: md};
 }
 /** Use a template (master, slide types, styles, font); the slides keep their content. */
 async function useTemplate(p, label, custom) {
@@ -46,23 +49,23 @@ async function templateToFile() {
     if (doc.customTpl && !doc.customTpl.on && !await confirmBox(`A bemutatóban már van egy sablonfájl („${doc.customTpl.name}”). Egyszerre csak egy lehet – ez lép a helyére: „${n.replace(/\.mpsab$/i, '')}”?`, 'Csere')) { toast('Sablon elmentve: ' + n); return; }
     doc.customTpl = {name: n.replace(/\.mpsab$/i, ''), path: templateFilePath(), data: t, on: true}; doc.templateName = doc.customTpl.name;
     commit(); toast('Sablon elmentve és használatban: ' + n);
-  } catch (e) { toast('A sablon mentése nem sikerült: ' + (e?.message || e)); }
+  } catch (e) { toast('A sablon mentése nem sikerült: ' + errText(e)); }
 }
 async function templateUpdateFile() {
   if (!doc.customTpl) return;
   try {
     const t = tplSnapshot(), n = await updateTemplateFile(doc.customTpl.path || null, await packTemplate(doc.customTpl.name, t), doc.customTpl.name);
     if (n) { doc.customTpl.data = t; commit(); toast('Sablonfájl frissítve: ' + n); }
-  } catch (e) { toast('A sablonfájl frissítése nem sikerült: ' + (e?.message || e)); }
+  } catch (e) { toast('A sablonfájl frissítése nem sikerült: ' + errText(e)); }
 }
 async function templateFromFile(given) {
   let r;
-  try { r = given || await openTemplateFile(); } catch (e) { toast(e?.message || String(e)); return; }
+  try { r = given || await openTemplateFile(); } catch (e) { toast(errText(e)); return; }
   if (!r) return;
-  let tp; try { tp = await readTemplate(r.buf); } catch (e) { toast(e.message); return; }
+  let tp; try { tp = await readTemplate(r.buf); } catch (e) { toast(errText(e)); return; }
   const name = r.name.replace(/\.mpsab$/i, '');
   if (!given && doc.customTpl && !await confirmBox(`A bemutatóban már van egy sablonfájl („${doc.customTpl.name}”). Egyszerre csak egy lehet – lecseréled erre: „${name}”?`, 'Csere')) return;
-  if (!given && !await confirmBox(`A(z) „${name}” sablon lép a mostani helyére (háttér, diatípusok, szövegstílusok). A diák tartalma megmarad. Folytatod?`, 'Sablon alkalmazása')) return;
+  if (!given && !await confirmBox(`A(z) „${name}” sablon lép a mostani helyére (háttér, elrendezések, szövegstílusok). A diák tartalma megmarad. Folytatod?`, 'Sablon alkalmazása')) return;
   Object.assign(media, tp.media);
   doc.customTpl = {name, path: r.path || null, data: tp.t, on: true};
   await useTemplate(tp.t, name, true);
@@ -70,11 +73,11 @@ async function templateFromFile(given) {
 async function applyPreset(key) {
   if (key === 'custom') {
     if (!doc.customTpl || doc.customTpl.on) return;
-    if (!await confirmBox(`A(z) „${doc.customTpl.name}” sablon lép a mostani helyére (háttér, diatípusok, szövegstílusok). A diák tartalma megmarad. Folytatod?`, 'Sablon alkalmazása')) return;
+    if (!await confirmBox(`A(z) „${doc.customTpl.name}” sablon lép a mostani helyére (háttér, elrendezések, szövegstílusok). A diák tartalma megmarad. Folytatod?`, 'Sablon alkalmazása')) return;
     await useTemplate(doc.customTpl.data, doc.customTpl.name, true); return;
   }
   const P = PRESETS[key]; if (!P || P.locked) return;
-  if (!await confirmBox(`A(z) „${P.label}” sablon lép a mostani helyére (háttér, diatípusok, szövegstílusok). A diák tartalma megmarad. Folytatod?`, 'Sablon alkalmazása')) return;
+  if (!await confirmBox(`A(z) „${P.label}” sablon lép a mostani helyére (háttér, elrendezések, szövegstílusok). A diák tartalma megmarad. Folytatod?`, 'Sablon alkalmazása')) return;
   if (editing) exitEdit();
   let p;
   const url = key !== 'ures' && presetFile(key);

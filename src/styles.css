@@ -99,6 +99,8 @@ button,input,select,textarea{ font-family:inherit; }
 /* list items: the same spacing whatever their position or level (it does not change when items move or go) */
 .ProseMirror li > p{ --sa:2pt; }
 .ProseMirror > ul, .ProseMirror > ol{ margin-bottom:calc(var(--after,6pt) - 2pt); }
+/* a list split in two (numbering restarted, another symbol on some items…) still reads as one list */
+.ProseMirror > :is(ul,ol):has(+ :is(ul,ol)){ margin-bottom:0; }
 /* the symbol stands in the room before the text (0,8 cm); a symbol wider than that (big letters, "10.") pushes the
    first line's text on, like PowerPoint moves it to the next stop – it never covers the text */
 .lm{ display:inline-flex; justify-content:flex-start; box-sizing:border-box; min-width:var(--gap,0.8cm); padding-right:.3em; margin-left:calc(-1 * var(--gap,0.8cm)); vertical-align:baseline; white-space:nowrap; user-select:none; pointer-events:none; text-indent:0; font-style:normal; font-weight:normal; text-decoration:none; }
@@ -123,12 +125,20 @@ mark{ color:inherit; padding:0; }
 
 /* math */
 .math{ display:inline-block; cursor:default; border-radius:2px; white-space:nowrap; text-indent:0; }
-.math:not(.disp){ padding:.14em 0; }   /* breathing room so tall inline formulas never touch the neighbouring lines */
+.math:not(.disp){ padding:.154em 0; }   /* breathing room so tall inline formulas never touch the neighbouring lines (0.7 + 10 %, as in Matekos Doksi) */
+/* a formula is sized in ex of the text around it: always those of the regular face – the bold face's x-height is a
+   little different, so making a formula in a bold line normal (or bold) resized it by a fraction of a pixel and
+   everything below it moved (the formulas visibly jumped) */
+.math mjx-container{ font-weight:400 !important; font-style:normal !important; }
+.math.wrap mjx-container > svg[data-tall]{ margin:.154em 0; }
 .math.disp{ display:block; text-align:center; padding:.3em 0; }
 .math mjx-container{ margin:0 !important; display:inline-block !important; }
 .math.ProseMirror-selectednode,.math.in-sel{ background:var(--selbg); outline:none; }
 .mpending{ font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.85em; color:#8a8f96; }
 .merr{ color:#c0392b; }
+/* a formula with a TeX error: its TeX in red, the reason (in Hungarian) in its tooltip and under the formula editor's preview */
+.math .merr{ background:rgba(192,57,43,.08); border-bottom:1px dashed #c0392b; cursor:help; }
+.mperr{ margin-top:6px; color:#c0392b; font:12px var(--ui); }
 
 /* images */
 .imgw{ position:relative; display:inline-block; line-height:0; vertical-align:bottom; }

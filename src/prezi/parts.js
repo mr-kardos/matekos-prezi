@@ -10,6 +10,7 @@
 // PowerPoint timing) and the rendered formula, where an invisible zero-width marker is put at every place
 // (\class{mpb}{\kern0pt} – it does not change the layout). In the rendered SVG everything after the n-th marker
 // belongs to piece n, so the counts can never disagree.
+import { fencePairs } from '../texfix.js';
 
 /** Animation pieces of a rendered text box, in order: top-level blocks, list items one by one. */
 export function pieceEls(txt) {
@@ -47,6 +48,8 @@ export function markTex(tex) {
 /** Positions in the TeX code where a new piece starts. */
 function scan(tex) {
   const ins = [], env = [];
+  // brackets that grow with their content (drawn as \left … \right, see texfix.js): never cut between a pair either
+  const fence = fencePairs(tex), fenceEnd = new Set(fence.values());
   let depth = 0, lr = 0, cand = null, rowCand = null, has = false;
   // only the formula's own level counts: not inside {…}, \left…\right, matrices, cases
   const active = () => depth === 0 && lr === 0 && (env.length === 0 || (env.length === 1 && env[0]));
@@ -85,11 +88,14 @@ function scan(tex) {
         i = j; continue;
       }
       if (WIDE.has(cs) || ARROWS.has(cs)) { if (active()) sep(j); else content(); i = j; continue; }
-      if (cs === 'left') { content(); lr++; i = j; continue; }
+      if (cs === 'left' || fence.has(i)) { content(); lr++; i = j; continue; }
+      if (fenceEnd.has(i)) { lr = Math.max(0, lr - 1); i = j; continue; }
       if (cs === 'right') { lr = Math.max(0, lr - 1); i = j; continue; }
       if (NEUTRAL.has(cs)) { i = j; continue; }
       content(); i = j; continue;
     }
+    if (fence.has(i)) { content(); lr++; i++; continue; }
+    if (fenceEnd.has(i)) { lr = Math.max(0, lr - 1); i++; continue; }
     if (ch === '{') { content(); depth++; i++; continue; }
     if (ch === '}') { depth = Math.max(0, depth - 1); i++; continue; }
     if (ch === '&' || ch === '~' || /\s/.test(ch)) { i++; continue; }

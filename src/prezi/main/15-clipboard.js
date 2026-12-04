@@ -12,7 +12,23 @@ function clipSlide(i) {
   return {kind: 'slide', win: WIN, slides: [sl], layouts: L ? {[sl.template]: clone(L)} : {}, media: mediaOf([...sl.objects, ...(L ? L.objects : [])], [L?.background])};
 }
 const clipText = d => CLIP + JSON.stringify(d);
-function readClip(text) { if (!text || !text.startsWith(CLIP)) return null; try { return JSON.parse(text.slice(CLIP.length)); } catch (e) { return null; } }
+/** Clipboard data of a Matekos Prezi window – checked like a file (any program, or a web page, can put text there). */
+function readClip(text) {
+  if (!text || !text.startsWith(CLIP)) return null;
+  let d; try { d = JSON.parse(text.slice(CLIP.length)); } catch (e) { return null; }
+  if (!d || typeof d !== 'object') return null;
+  try {
+    d.media = cleanMedia(d.media);
+    if (d.kind === 'slide') {
+      const t = cleanDoc({slides: Array.isArray(d.slides) ? d.slides : [], templates: d.layouts && typeof d.layouts === 'object' ? d.layouts : {}});
+      d.slides = t.slides; d.layouts = t.templates;
+    } else if (d.kind === 'objects') {
+      const t = cleanDoc({slides: [{id: 'clip', objects: d.objects, anims: d.anims}]});
+      d.objects = t.slides[0].objects; d.anims = t.slides[0].anims;
+    } else return null;
+  } catch (e) { return null; }
+  return d;
+}
 const reid = (o, map) => { const n = uid(); map.set(o.id, n); o.id = n; delete o.cmt; if (o.doc) stripCommentMarks(o.doc); if (o.children) o.children.forEach(c => reid(c, map)); };
 /** Paste / drop clipboard data. `at`: slide point to place the objects (drop), else +20 px when pasted onto the same slide. */
 function pasteData(d, at) {
@@ -48,7 +64,7 @@ function addImageFromDataURL(url, at) {
   const img = new Image();
   img.onload = () => {
     if (editing) exitEdit();
-    const key = 'img' + uid(); media[key] = url;
+    const key = storeMedia(url, 'img');
     const k = Math.min(1, 800 / img.width, 500 / img.height), w = Math.round(img.width * k), h = Math.round(img.height * k);
     const o = addObject({type: 'image', name: nextName('Kép'), media: key, w, h});
     if (at) { o.x = Math.round(Math.max(0, Math.min(W - w, at.x - w / 2))); o.y = Math.round(Math.max(0, Math.min(H - h, at.y - h / 2))); }
@@ -107,9 +123,13 @@ document.addEventListener('paste', async e => {
   const vids = [...cd.files].filter(f => f.type.startsWith('video/') || /\.(mp4|m4v|webm|mov)$/i.test(f.name));
   if (d) { e.preventDefault(); e.stopPropagation(); pasteData(d); return; }
   if (vids.length) { e.preventDefault(); e.stopPropagation(); for (const f of vids) await insertVideo({data: await f.arrayBuffer(), name: f.name}); return; }
+  // while typing in a text box, text goes into the box – from Word, Excel, OneNote, a web page or PowerPoint alike
+  // (Office also puts a picture of the copied text on the clipboard: that is not wanted here)
+  if (editing && text && text.trim()) return;
   // text boxes copied in PowerPoint arrive as text + a picture of them: they become editable text boxes
+  // (only PowerPoint's own clipboard – Word, Excel and OneNote use the same Microsoft namespace prefix)
   const html = cd.getData('text/html');
-  if (html && /PowerPoint|office:powerpoint|urn:schemas-microsoft-com/i.test(html) && text.trim()) {
+  if (html && /ProgId content=["']?PowerPoint|urn:schemas-microsoft-com:office:powerpoint/i.test(html) && text.trim()) {
     e.preventDefault(); e.stopPropagation(); pastePowerPointText(html, text); return;
   }
   if (files.length) { e.preventDefault(); e.stopPropagation(); for (const f of files) addImageFromDataURL(await fileToURL(f)); return; }
@@ -161,11 +181,15 @@ $('#cmtPrev').onclick = () => stepOpenComment(-1);
 $('#cmtNext').onclick = () => stepOpenComment(1);
 for (const b of $$('#cmtPanel [data-cflt]')) b.onclick = () => { cmtFilter = b.dataset.cflt; lsSet('matekosprezi.cmtfilter', cmtFilter); renderComments(); };
 $('#cmtText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addComment(); } });
-$('#cmtList').addEventListener('click', e => {
+$('#cmtList').addEventListener('click', async e => {
   const card = e.target.closest('.cmtcard'); if (!card) return;
   const id = card.dataset.cid, c = cmtList().find(x => x.id === id); if (!c) return;
   const act = e.target.closest('[data-cact]');
-  if (act?.dataset.cact === 'del') { removeCommentAnchors(id); doc.comments = cmtList().filter(x => x.id !== id); if (activeCmt === id) activeCmt = null; commit(); renderComments(); return; }
+  if (act?.dataset.cact === 'del') {
+    // asked first when it takes the replies (or someone else's words) with it – as in Matekos Doksi
+    const n = (c.replies || []).length, me = lsGet('matekosprezi.author') || '';
+    if ((n || (c.by && c.by !== me)) && !await confirmBox(`Törlöd ezt a megjegyzést${n ? ` és a rá adott ${n} választ` : ''}${c.by && c.by !== me ? ` (${c.by} írta)` : ''}? (Visszavonható: Ctrl/⌘+Z)`, 'Törlés')) return;
+    removeCommentAnchors(id); doc.comments = cmtList().filter(x => x.id !== id); if (activeCmt === id) activeCmt = null; commit(); renderComments(); return; }
   if (act?.dataset.cact === 'done') { c.done = !c.done; commit(); renderComments(); return; }
   if (act?.dataset.cact === 'reply') {
     const inp = card.querySelector('.cin'), t = inp.value.trim(); if (!t) { inp.focus(); return; }

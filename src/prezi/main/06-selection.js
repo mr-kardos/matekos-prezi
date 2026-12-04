@@ -10,7 +10,6 @@ function drawSelection() {
   if (!objs.length) return;
   const frame = (o, cls) => {
     const d = document.createElement('div'); d.className = 'self ' + cls;
-    const g = groupOf(o.id);   // a member being edited inside a group: absolute position
     Object.assign(d.style, {left: o.x + 'px', top: o.y + 'px', width: o.w + 'px', height: o.h + 'px', transform: o.rot ? `rotate(${o.rot}deg)` : ''});
     stage.appendChild(d); return d;
   };

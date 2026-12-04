@@ -9,6 +9,7 @@
 // Everything that cannot be converted is listed in the import report.
 import JSZip from 'jszip';
 import { oleToTeX } from './mtef.js';
+import { ommlToTeX } from '../omml.js';
 import { uid, W, H } from './model.js';
 
 const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -17,7 +18,6 @@ const ch = (el, name) => el ? [...el.children].find(c => c.localName === name) |
 const chs = (el, name) => el ? [...el.children].filter(c => c.localName === name) : [];
 const desc = (el, name) => el ? el.getElementsByTagNameNS('*', name)[0] || null : null;
 const descs = (el, name) => el ? [...el.getElementsByTagNameNS('*', name)] : [];
-const path = (...ns) => ns.reduce((e, n) => ch(e, n), ns.shift());
 const num = (v, d = 0) => v == null || v === '' ? d : +v;
 const rid = el => el && (el.getAttributeNS(NS_R, 'id') || el.getAttribute('r:id') || el.getAttributeNS(NS_R, 'embed') || el.getAttribute('r:embed'));
 
@@ -32,7 +32,7 @@ function resolvePath(base, target) {
 async function rels(zip, p) {
   const parts = p.split('/'), file = parts.pop(), x = await readXML(zip, [...parts, '_rels', file + '.rels'].join('/'));
   const out = {};
-  if (x) for (const r of descs(x, 'Relationship')) out[r.getAttribute('Id')] = {type: r.getAttribute('Type').split('/').pop(), target: r.getAttribute('TargetMode') === 'External' ? null : resolvePath(p, r.getAttribute('Target'))};
+  if (x) for (const r of descs(x, 'Relationship')) out[r.getAttribute('Id')] = {type: r.getAttribute('Type').split('/').pop(), url: r.getAttribute('TargetMode') === 'External' ? r.getAttribute('Target') : null, target: r.getAttribute('TargetMode') === 'External' ? null : resolvePath(p, r.getAttribute('Target'))};
   return out;
 }
 
@@ -177,15 +177,33 @@ export async function importPptx(buf, {onProgress} = {}) {
         const fill = own || defColor || pick(all.slice(3), e => colorOf(ch(e, 'solidFill'), ctx));
         let face = pick(all, e => ch(e, 'latin')?.getAttribute('typeface'));
         if (face === '+mj-lt') face = ctx.theme.fonts.major; else if (face === '+mn-lt' || !face) face = face === '+mn-lt' || !face ? (ctx.isTitle ? ctx.theme.fonts.major : ctx.theme.fonts.minor) : face;
-        return {size: ptToPx(sizeHund / 100 * fontScale), bold: g('b') === '1', italic: g('i') === '1', underline: !!g('u') && g('u') !== 'none',
+        // a hyperlink of the run (web and e-mail addresses only)
+        const hl = ch(rPr, 'hlinkClick'), hlId = hl && (hl.getAttribute('r:id') || hl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+        const href = hlId && ctx.rels && ctx.rels[hlId]?.url;
+        return {...(href && /^(https?:|mailto:)/i.test(href) ? {href} : {}), size: ptToPx(sizeHund / 100 * fontScale), bold: g('b') === '1', italic: g('i') === '1', underline: !!g('u') && g('u') !== 'none',
           strike: !!g('strike') && g('strike') !== 'noStrike', color: fill || '#000000', font: mapFont(face), upper: g('cap') === 'all',
           base: num(g('baseline')) / 1000};
       };
       const runs = [];
-      for (const r of p.children) {
-        if (r.localName === 'r' || r.localName === 'fld') runs.push({text: ch(r, 't')?.textContent ?? '', ...runStyle(ch(r, 'rPr'))});
-        else if (r.localName === 'br') runs.push({br: true, ...runStyle(ch(r, 'rPr'))});
-      }
+      const take = list => {
+        for (const r of list) {
+          if (r.localName === 'r' || r.localName === 'fld') runs.push({text: ch(r, 't')?.textContent ?? '', ...runStyle(ch(r, 'rPr')), ...(r.localName === 'fld' ? {field: fieldOf(r.getAttribute('type'))} : {})});
+          else if (r.localName === 'br') runs.push({br: true, ...runStyle(ch(r, 'rPr'))});
+          // an equation of PowerPoint's own equation editor (Office Math): a formula of the text – as in Word
+          else if (r.localName === 'm' && descs(r, 'oMath').length) {
+            for (const om of descs(r, 'oMath')) {
+              let tex = ''; try { tex = ommlToTeX(om); } catch (e) { tex = ''; }
+              report.formulas++;
+              if (tex) { runs.push({math: tex, ...runStyle(null)}); report.inline++; } else report.failed.push({slide: ctx.slideNo, what: 'Office-képlet'});
+            }
+          }
+          else if (r.localName === 'AlternateContent') {                  // the equation, or its plain-text copy for old programs
+            const c = ch(r, 'Choice');
+            take([...((c && descs(c, 'oMath').length ? c : ch(r, 'Fallback') || c)?.children || [])]);
+          }
+        }
+      };
+      take([...p.children]);
       const endStyle = runStyle(ch(p, 'endParaRPr'));
       paras.push({align: {ctr: 'center', r: 'right', just: 'justify', dist: 'justify'}[attr('algn')] || 'left', lvl, runs, endStyle,
         bullet: buNone === 'char' ? {type: 'bullet', ch: buChar || '•'} : buNone === 'num' ? {type: 'num', style: buNum} : null,
@@ -194,6 +212,10 @@ export async function importPptx(buf, {onProgress} = {}) {
     return {paras, insets, anchor, wrapNone};
   }
   const hasText = t => t.paras.some(p => p.runs.some(r => r.text && r.text.trim()));
+  /** PowerPoint field type -> the app's automatic field ('slidenum', 'datetime1'… – the long date formats spell the month out). */
+  const fieldOf = type => /^slidenum$/i.test(type || '') ? 'slideNumber' : /^datetime(2|3|4|6|7|8|13)$/i.test(type || '') ? 'dateLong' : /^datetime/i.test(type || '') ? 'dateShort' : null;
+  /** A text box that holds a slide number or a date field and nothing else: the field (it updates itself). */
+  const onlyField = t => { const rs = t.paras.flatMap(p => p.runs).filter(r => r.br == null && (r.math != null || (r.text && r.text.trim()))); return rs.length === 1 && rs[0].field ? rs[0].field : null; };
 
   /* ---- shapes ---- */
   /** Transparency of a colour holder (a:alpha), 1 = opaque. */
@@ -295,7 +317,7 @@ export async function importPptx(buf, {onProgress} = {}) {
         else if (ln === 'graphicFrame') await readFrame(el, ctx, out, tf);
         else if (ln === 'AlternateContent') {
           const choice = ch(el, 'Choice'), fb = ch(el, 'Fallback');
-          const holder = choice && desc(choice, 'oleObj') ? choice : (fb || choice);
+          const holder = choice && (desc(choice, 'oleObj') || desc(choice, 'oMath')) ? choice : (fb || choice);
           if (holder) await readTree(holder, ctx, out, tf, opts);
         }
         else if (ln === 'contentPart') report.skipped.push({slide: ctx.slideNo, what: 'kézírásos rajz'});
@@ -354,7 +376,7 @@ export async function importPptx(buf, {onProgress} = {}) {
       const fontRefColor = styleEl ? colorOf(ch(styleEl, 'fontRef'), ctx) : null;
       const t = readText(txBody, chainLst, {...ctx, isTitle: type === 'title' || type === 'ctrTitle'}, fontRefColor);
       if (hasText(t)) objs.push({id: uid(), type: 'text', name: ph ? ({title: 'Cím', ctrTitle: 'Cím', subTitle: 'Alcím'}[type] || 'Szöveg') : 'Szöveg',
-        x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot, _text: t, _boxH: g.h});
+        x: g.x, y: g.y, w: g.w, h: g.h, rot: g.rot, _text: t, _boxH: g.h, ...(onlyField(t) ? {_field: onlyField(t)} : {})});
     }
     if (!objs.length) return;
     const spid = spidOf(sp);
@@ -383,15 +405,6 @@ export async function importPptx(buf, {onProgress} = {}) {
     if (crop && ['l', 't', 'r', 'b'].some(a => num(crop.getAttribute(a)))) o.crop = Object.fromEntries(['l', 't', 'r', 'b'].map(a => [a, Math.max(0, num(crop.getAttribute(a)) / 100000)]));
     const am = desc(blip, 'alphaModFix'); if (am) o.opacity = num(am.getAttribute('amt'), 100000) / 100000;
     out.push(o);
-  }
-  async function cropImage(key, [l, t, r, b]) {
-    try {
-      const img = new Image(); await new Promise((ok, err) => { img.onload = ok; img.onerror = err; img.src = media[key]; });
-      const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(w * (1 - l - r))); c.height = Math.max(1, Math.round(h * (1 - t - b)));
-      c.getContext('2d').drawImage(img, -w * l, -h * t);
-      const nk = 'img' + uid(); media[nk] = c.toDataURL('image/png'); return nk;
-    } catch (e) { return key; }
   }
   /** Dashed box of the original size / position / rotation, with a note to insert the object again as a picture. */
   function placeholderBox(g, label, spid) {
@@ -431,15 +444,22 @@ export async function importPptx(buf, {onProgress} = {}) {
   function readTable(tbl, ctx, g, spid) {
     const cols = descs(desc(tbl, 'tblGrid'), 'gridCol').map(c => px(num(c.getAttribute('w'))));
     let size = null;
-    const rows = chs(tbl, 'tr').map(tr => ({type: 'tableRow', content: chs(tr, 'tc').filter(tc => !tc.getAttribute('hMerge') && !tc.getAttribute('vMerge')).map((tc, ci) => {
+    // every row has one a:tc per grid column; the ones covered by a merged cell (hMerge / vMerge) are left out, the
+    // merged cell itself spans them (gridSpan columns, rowSpan rows) – its column widths are those of its grid columns
+    const rows = chs(tbl, 'tr').map(tr => ({type: 'tableRow', content: chs(tr, 'tc').map((tc, gi) => {
+      const merged = a => /^(1|true|on)$/i.test(tc.getAttribute(a) || '');
+      if (merged('hMerge') || merged('vMerge')) return null;
       const t = readText(ch(tc, 'txBody'), [ch(ch(tc, 'txBody'), 'lstStyle'), txStyleFor(ctx.master, null), defaultTextStyle], ctx, null);
       const fill = colorOf(ch(ch(tc, 'tcPr'), 'solidFill'), ctx);
       const content = t.paras.map(p => { size ??= p.runs.find(r => r.text)?.size; return paraJSON(p, null, null); });
       const attrs = {}; if (fill) attrs.background = fill;
-      const span = num(tc.getAttribute('gridSpan'), 1); if (span > 1) attrs.colspan = span;
-      if (cols[ci] && span === 1) attrs.colwidth = [Math.round(cols[ci])];
+      const span = Math.max(1, num(tc.getAttribute('gridSpan'), 1)), rspan = Math.max(1, num(tc.getAttribute('rowSpan'), 1));
+      if (span > 1) attrs.colspan = span;
+      if (rspan > 1) attrs.rowspan = rspan;
+      const w = cols.slice(gi, gi + span);
+      if (w.length === span && w.every(Boolean)) attrs.colwidth = w.map(Math.round);
       return {type: 'tableCell', attrs, content: content.length ? content : [{type: 'paragraph'}]};
-    })}));
+    }).filter(Boolean)}));
     return {id: uid(), type: 'table', name: 'Táblázat', ...g, size: size || 24, color: '#1a1a1a', align: 'left', doc: {type: 'doc', content: [{type: 'table', content: rows}]}, spid};
   }
 
@@ -468,6 +488,7 @@ export async function importPptx(buf, {onProgress} = {}) {
     if (r.font && r.font !== box.font) ts.fontFamily = 'MP ' + r.font;
     if (r.upper && !box.upper) ts.textTransform = 'uppercase';
     if (Object.keys(ts).length) m.push({type: 'textStyle', attrs: ts});
+    if (r.href) m.push({type: 'link', attrs: {href: r.href}});
     return m;
   }
   function paraJSON(p, box, map) {
@@ -609,7 +630,7 @@ export async function importPptx(buf, {onProgress} = {}) {
           bold: undefined, align: {ctr: 'center', r: 'right'}[l1?.getAttribute('algn')] || (t === 'ctrTitle' || t === 'subTitle' ? 'center' : 'left'), doc: {type: 'doc', content: [{type: 'paragraph'}]}});
       }
       const showMaster = layout.xml.documentElement.getAttribute('showMasterSp') !== '0';
-      templates[key] = {name: desc(layout.xml, 'cSld')?.getAttribute('name') || 'Diatípus ' + (layoutKey.size + 1), ownBg: !!lbg, background: lbg?.image || null,
+      templates[key] = {name: desc(layout.xml, 'cSld')?.getAttribute('name') || 'Elrendezés ' + (layoutKey.size + 1), ownBg: !!lbg, background: lbg?.image || null,
         bgColor: (lbg || ctxBase.masterBg || {}).color || '#ffffff', showMaster, objects: [...lobjs.map(finishStatic), ...phs]};
       layoutKey.set(lp, key);
     }
@@ -670,7 +691,7 @@ export async function placeContent(doc, {renderText, measureMath, onProgress, te
         }
       }
       if (!best) continue;
-      const {t, ln, at} = best, L = lay.get(t);
+      const {t, ln, at} = best;
       let edit;
       if (at.kind === 'gap') edit = {node: at.gap.node, start: at.gap.start, end: at.gap.end, para: at.gap.para, run: at.gap.run, mode: 'replace'};
       else if (at.kind === 'end') edit = {...ln.lastPos, mode: 'after'};
@@ -763,7 +784,8 @@ export async function placeContent(doc, {renderText, measureMath, onProgress, te
     Object.assign(o, {x: tmp.x, y: tmp.y, w: tmp.w, h: tmp.h, size: tmp.size, color: tmp.color, align: 'left', doc: tmp.doc});
     if (tmp.font) o.font = tmp.font; else delete o.font;
     if (tmp.bold) o.bold = true; else delete o.bold;
-    delete o._text; delete o._boxH; delete o.spid; delete o._oneLine;
+    if (o._field) o.field = o._field;                              // slide number / date: the app's automatic field
+    delete o._text; delete o._boxH; delete o.spid; delete o._oneLine; delete o._field;
     return o;
   }
   /** Lines of a text box as the editor lays them out: [{top,bottom,left,right,h,gaps,chars,firstPos,lastPos,isLast}] */

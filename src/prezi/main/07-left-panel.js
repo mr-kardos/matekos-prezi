@@ -83,7 +83,7 @@ function renderSlideList() {
     if (i === cur) {
       const a = document.createElement('div'); a.className = 'slide-actions';
       a.innerHTML = `<button class="tb" id="sNew" title="Új dia az aktuális után – elrendezés választása">${svgIcon('plus')}</button>
-        <button class="tb" id="sDup" title="Az aktuális dia másolása">${svgIcon('copy')}</button>
+        <button class="tb" id="sDup" title="Az aktuális dia kettőzése (Ctrl/⌘+D)">${svgIcon('copy')}</button>
         <button class="tb" id="sDel" title="Az aktuális dia törlése" ${doc.slides.length < 2 ? 'disabled' : ''}>${svgIcon('trash')}</button>
         <button class="tb${s.transition ? ' on' : ''}" id="sTrans" title="Diaváltás (áttűnés) erre a diára">${svgIcon('transIco')}</button>`;
       list.appendChild(a);
@@ -133,13 +133,13 @@ function renderTemplateList() {
     list.appendChild(t);
     if (tcur === k) {
       const a = document.createElement('div'); a.className = 'slide-actions';
-      a.innerHTML = `<button class="tb" id="lAdd" title="Új diatípus a sablonba">${svgIcon('plus')}<span>Új dia</span></button>
+      a.innerHTML = `<button class="tb" id="lAdd" title="Új elrendezés a sablonba">${svgIcon('plus')}<span>Új dia</span></button>
         <button class="tb" id="lDup" title="Elrendezés másolása">${svgIcon('copy')}</button>
         <button class="tb" id="lDel" title="Elrendezés törlése" ${keys.length < 2 ? 'disabled' : ''}>${svgIcon('trash')}</button>`;
       list.appendChild(a);
     }
   });
-  if (tcur === 'master') { const a = document.createElement('div'); a.className = 'slide-actions'; a.innerHTML = `<button class="tb" id="lAdd" title="Új diatípus a sablonba">${svgIcon('plus')}<span>Új dia</span></button>`; list.appendChild(a); }
+  if (tcur === 'master') { const a = document.createElement('div'); a.className = 'slide-actions'; a.innerHTML = `<button class="tb" id="lAdd" title="Új elrendezés a sablonba">${svgIcon('plus')}<span>Új dia</span></button>`; list.appendChild(a); }
   $('#tClose').onclick = closeTemplateBuilder;
   $('#slidesX').onclick = () => slidesVisible(false);
   $('#lAdd').onclick = () => { if (editing) exitEdit(); const k = 'l' + uid(); doc.templates[k] = {name: 'Új dia', ownBg: false, background: null, bgColor: '#ffffff', showMaster: true,

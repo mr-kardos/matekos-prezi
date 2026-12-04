@@ -261,7 +261,8 @@ function tmplTeX(t) {
 
 /** Clean-up: Hungarian decimal comma, spacing. */
 function tidy(tex) {
-  return tex.replace(/(\d),(?=\d)/g, '$1{,}').replace(/\s{2,}/g, ' ').replace(/\{\s+/g, '{').replace(/\s+\}/g, '}').replace(/\\left\. \\right\./g, '').trim();
+  return tex.replace(/(\d),(?=\d)/g, '$1{,}').replace(/\s{2,}/g, ' ').replace(/\{\s+/g, '{').replace(/\s+\}/g, '}').replace(/\\left\. \\right\./g, '')
+    .replace(/\^\{\s*(?:\{\})?\^\{\\circ\}\s*\}/g, '^{\\circ}').trim();      // a degree sign already in a superscript: one superscript
 }
 
 /** MTEF bytes (after the 28-byte OLE header) -> TeX. */

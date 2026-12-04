@@ -1,0 +1,19 @@
+# dependencies and build output
+node_modules/
+dist/
+# copied from node_modules by scripts/copy-mathjax.mjs (npm run dev / build)
+public/mathjax/
+# desktop app (Rust) build output and generated schemas
+src-tauri/target/
+src-tauri/gen/
+# logs and system files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+# editors
+.vscode/
+.idea/
+# browser test version (npm run build:web)
+dist-web/
+public/.mathjax-*/

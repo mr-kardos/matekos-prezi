@@ -119,7 +119,6 @@ function drawCropGhost() {
 }
 /* ---------- videos ---------- */
 const fmtT = t => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), sec = t - m * 60; return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(1).replace('.', ','); };
-const parseT = v => { v = String(v).trim().replace(',', '.'); if (!v) return NaN; const p = v.split(':').map(Number); return p.length === 2 ? p[0] * 60 + p[1] : p[0]; };
 function videoInfo(url, at = 0.1) {
   return new Promise((res, rej) => {
     const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = url;
@@ -140,13 +139,13 @@ async function insertVideo(given, at) {
     const url = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result.replace(/^data:[^;]*;/, `data:${mime};`)); rd.readAsDataURL(new Blob([f.data])); });
     const info = await videoInfo(url);
     if (editing) exitEdit();
-    const vk = 'vid' + uid(), pk = 'img' + uid(); media[vk] = url; media[pk] = info.poster;
+    const vk = storeMedia(url, 'vid'), pk = storeMedia(info.poster, 'img');
     const k = Math.min(1, 800 / info.w, 450 / info.h);
     const o = addObject({type: 'video', name: nextName('Videó'), media: vk, poster: pk, w: Math.round(info.w * k), h: Math.round(info.h * k), start: 'click', duration: info.duration, trim: {from: 0, to: info.duration}});
     if (at) { o.x = Math.round(Math.max(0, Math.min(W - o.w, at.x - o.w / 2))); o.y = Math.round(Math.max(0, Math.min(H - o.h, at.y - o.h / 2))); }
     commit();
     if (f.data.byteLength > 80e6) toast('Nagy videó: a bemutató fájlja is ekkora lesz.');
-  } catch (e) { toast(e.message || 'A videó nem tölthető be.'); }
+  } catch (e) { toast('A videó nem tölthető be: ' + errText(e)); }
   busy('');
 }
 function updateVidBar() {

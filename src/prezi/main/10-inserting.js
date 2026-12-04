@@ -38,7 +38,7 @@ $('#fImage').onchange = e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const rd = new FileReader();
   rd.onload = () => { const img = new Image(); img.onload = () => {
-    const key = 'img' + uid(); media[key] = rd.result;
+    const key = storeMedia(rd.result, 'img');
     if (imageCb) { const cb = imageCb; imageCb = null; cb(key, img); return; }
     if (editing) exitEdit();
     const k = Math.min(1, 800 / img.width, 500 / img.height);

@@ -202,11 +202,39 @@ function showPop(id, anchor) {
   let top = r.bottom + 6; if (top + p.offsetHeight > innerHeight - 8) top = Math.max(8, innerHeight - p.offsetHeight - 8);
   p.style.top = top + 'px';
   openPop = p; openAnchor = anchor;
+  anchor.setAttribute?.('aria-expanded', 'true');
+  // opened from the keyboard (the button has the focus): the first item gets it, so the arrow keys work at once
+  popByKey = document.activeElement === anchor;
+  if (popByKey && !p.querySelector('input:not([type=checkbox]):not([type=color]), textarea')) { const first = popItems(p)[0]; if (first) first.focus(); }
 }
+let popByKey = false;
 /* a popup that grows while open (e.g. the transition options) stays inside the window */
 const popRO = new ResizeObserver(es => { for (const en of es) { const p = en.target; if (p.hidden) continue; const r = p.getBoundingClientRect(); if (r.bottom > innerHeight - 8) p.style.top = Math.max(8, innerHeight - r.height - 8) + 'px'; if (r.right > innerWidth - 8) p.style.left = Math.max(8, innerWidth - r.width - 8) + 'px'; } });
 for (const p of $$('.pop')) popRO.observe(p);
-function closePops() { if (openPop) { const p_ = openPop; openPop.hidden = true; openPop = null; openAnchor = null; tblCtx = null; p_.onclose?.(); } }
+function closePops() { if (openPop) { const p_ = openPop; openPop.hidden = true; openAnchor?.setAttribute?.('aria-expanded', 'false'); openPop = null; openAnchor = null; tblCtx = null; p_.onclose?.(); } }
+/* keyboard in popups and menus (as in Matekos Doksi): Esc closes (the focus goes back to where it was), the arrow keys /
+   Home / End move between the buttons, Enter or Space presses the focused one (the browser's own behaviour of buttons) */
+const popItems = p => [...p.querySelectorAll('button, [tabindex="0"]')].filter(b => !b.disabled && !b.hidden && b.offsetParent);
+for (const b of $$('[data-pop]')) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
+addEventListener('keydown', e => {
+  if (!openPop || e.key !== 'Escape') return;
+  // only the popup closes – the selection on the slide stays (the slide's own Esc does not run)
+  e.preventDefault(); e.stopImmediatePropagation();
+  const back = popByKey ? openAnchor : null; closePops();
+  if (back && back.isConnected && back.offsetParent) back.focus(); else if (editing && ed && !ed.isDestroyed) ed.view.focus();
+});
+addEventListener('keydown', e => {
+  if (!openPop || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const a = document.activeElement, inPop = openPop.contains(a);
+  if (inPop && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;          // arrows stay with the field
+  if (!inPop && openPop.id !== 'ctxMenu') return;                            // a popup left open while typing in the text
+  const items = popItems(openPop); if (!items.length) return;
+  e.preventDefault(); e.stopPropagation();
+  let i = items.indexOf(a);
+  if (e.key === 'Home') i = 0; else if (e.key === 'End') i = items.length - 1;
+  else if (e.key === 'ArrowDown') i = (i + 1) % items.length; else i = i <= 0 ? items.length - 1 : i - 1;
+  items[i].focus();
+}, true);
 document.addEventListener('pointerdown', e => { if (openPop && !openPop.contains(e.target) && !(openAnchor && openAnchor.contains(e.target))) closePops(); }, true);
 for (const p of $$('.pop')) p.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
 /** The colour currently in effect for a picker (marked in red in the palette). */
@@ -363,13 +391,14 @@ function applyListAttrs(typeName, attrs) {
     const st = ed.state, r = listAround(st, typeName);
     if (!r) return;
     const {node, pos, a, b} = r, ordered = typeName === 'orderedList';
-    const own = ordered && 'start' in attrs ? {cont: false} : {};          // a start number set here: numbering starts again
+    const own = ordered && 'start' in attrs ? {cont: false, restart: true} : {};   // a start number set here: numbering starts again (and stays apart from the list before it)
     if (a === 0 && b === node.childCount - 1) { ed.chain().focus().updateAttributes(typeName, {...attrs, ...own}).run(); return; }
     const items = []; node.forEach(c => items.push(c));
     const parts = [];
     if (a > 0) parts.push(node.type.create(node.attrs, items.slice(0, a)));
-    parts.push(node.type.create({...node.attrs, ...(ordered ? {start: 1, cont: false} : {}), ...attrs}, items.slice(a, b + 1)));
-    if (b < items.length - 1) parts.push(node.type.create({...node.attrs, ...(ordered ? {cont: true} : {})}, items.slice(b + 1)));
+    parts.push(node.type.create({...node.attrs, ...(ordered ? {start: 1, cont: false} : {}), ...attrs, ...own}, items.slice(a, b + 1)));
+    // the items after it keep counting on
+    if (b < items.length - 1) parts.push(node.type.create({...node.attrs, ...(ordered ? {cont: true, restart: false} : {})}, items.slice(b + 1)));
     ed.view.dispatch(st.tr.replaceWith(pos, pos + node.nodeSize, parts)); ed.view.focus();
   });
 }
@@ -529,7 +558,7 @@ async function splitAllSteps() {
   const todo = doc.slides.filter(s => clicksOf(s) > 0), skip = todo.filter(hasVideo), go = todo.filter(s => !hasVideo(s));
   if (!go.length) { toast(skip.length ? 'A kattintásra induló animációk videót tartalmazó diákon vannak – ezek nem bonthatók szét (a videó minden lépésnél elölről indulna).' : 'Nincs kattintásra induló animáció: minden lépés már külön dián van.'); return; }
   const add = go.reduce((t, s) => t + clicksOf(s), 0);
-  if (!await confirmBox(`${go.length} dia lépései ${add} új diára kerülnek: minden kattintás egy új dia lesz, diaváltás nélkül, és a lépés animációi a dia megjelenésekor indulnak. A diavetítés ugyanúgy néz ki.${skip.length ? ` (${skip.length} videót tartalmazó dia marad, ahogy van.)` : ''} Folytatod?`, 'Szétbontás')) return;
+  if (!await confirmBox(`${go.length} dia lépései ${add} új diára kerülnek: minden kattintás egy új dia lesz, diaváltás nélkül, és a lépés animációi a dia megjelenésekor indulnak. A lejátszás ugyanúgy néz ki.${skip.length ? ` (${skip.length} videót tartalmazó dia marad, ahogy van.)` : ''} Folytatod?`, 'Szétbontás')) return;
   const h = {uid, reid: (o, map) => reid(o, map)}, curId = tgt()?.id;
   doc.slides = doc.slides.flatMap(s => go.includes(s) ? splitSlide(s, h) : [s]);
   cur = Math.max(0, doc.slides.findIndex(s => s.id === curId)); setSel([]); commit();
@@ -540,7 +569,7 @@ async function mergeAllSteps() {
   const runs = findRuns(doc.slides, sigOf).filter(r => !r.some(i => hasVideo(doc.slides[i])));
   if (!runs.length) { toast('Nincs egymás lépéseiként egy diára vonható diasor (a dia a következőn ugyanott, változatlanul folytatódik, diaváltás nélkül).'); return; }
   const n = runs.reduce((t, r) => t + r.length, 0), cmts = runs.some(r => r.slice(1).some(i => { const s = doc.slides[i]; return s.cmt?.length || flatObjects(s.objects).some(o => o.cmt?.length); }));
-  if (!await confirmBox(`${n} dia ${runs.length} diává áll össze: a lépései kattintásra induló animációk lesznek. A diavetítés ugyanúgy néz ki.${cmts ? ' A később következő diák megjegyzései elvesznek.' : ''} Folytatod?`, 'Összevonás')) return;
+  if (!await confirmBox(`${n} dia ${runs.length} diává áll össze: a lépései kattintásra induló animációk lesznek. A lejátszás ugyanúgy néz ki.${cmts ? ' A később következő diák megjegyzései elvesznek.' : ''} Folytatod?`, 'Összevonás')) return;
   const curId = tgt()?.id;
   for (const r of [...runs].reverse()) doc.slides.splice(r[0], r.length, mergeRun(r.map(i => doc.slides[i]), {uid, sigOf}));
   cur = Math.max(0, doc.slides.findIndex(s => s.id === curId)); if (cur < 0) cur = 0; setSel([]); commit();

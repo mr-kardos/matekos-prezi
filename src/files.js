@@ -13,18 +13,30 @@ export const setCurrentHandle = h => { currentHandle = h || null; };
 export const currentFileName = () => currentPath ? baseName(currentPath) : currentHandle ? currentHandle.name : null;
 const MPREZI_TYPE = [{description: 'Matekos Prezi bemutató', accept: {'application/zip': ['.mprezi']}}];
 
-/** Desktop: write a file so that a crash or a full disk in the middle of saving cannot ruin the previous version –
- *  the new content goes into a temporary file next to it, which then takes the place of the old file in one step. */
+/* when each file was last changed, as this window last saw it (opened / saved here): a save notices when another
+   window or program changed the file in the meantime */
+const stamps = new Map();
+async function fileStamp(path) {
+  try { const {invoke} = await import('@tauri-apps/api/core'); return await invoke('file_stamp', {path}); } catch (e) { return null; }
+}
+async function noteStamp(path) { const s = await fileStamp(path); if (s != null) stamps.set(path, s); else stamps.delete(path); }
+/** Desktop: has the presentation's file been changed by another window or program since it was opened / saved here? */
+export async function changedElsewhere() {
+  if (!isTauri() || !currentPath || !stamps.has(currentPath)) return false;
+  const now = await fileStamp(currentPath);
+  return now != null && now !== stamps.get(currentPath);
+}
+
+/** Desktop: write a file so that a crash, a power cut or a full disk in the middle of saving cannot ruin the previous
+ *  version – the app's own save_file command writes a temporary file next to it, flushes it to the disk and then puts
+ *  it in the old file's place in one step. Only files the user chose (dialog, double-click) can be written. There is
+ *  no unsafe fallback: when this fails, the old file is untouched and the error is shown. */
 async function writeFileSafely(path, bytes) {
-  const {writeFile, rename, remove} = await import('@tauri-apps/plugin-fs');
-  const tmp = path + '.tmp';
-  let written = false;
-  try { await writeFile(tmp, bytes); written = true; } catch (e) { /* e.g. no right to create a new file here */ }
-  if (written) {
-    try { await rename(tmp, path); return; }
-    catch (e) { try { await remove(tmp); } catch (e2) { /* stays behind */ } }
-  }
-  await writeFile(path, bytes);
+  const {invoke} = await import('@tauri-apps/api/core');
+  const p = new TextEncoder().encode(path), body = new Uint8Array(4 + p.length + bytes.length);
+  new DataView(body.buffer).setUint32(0, p.length, true); body.set(p, 4); body.set(bytes, 4 + p.length);
+  await invoke('save_file', body);
+  await noteStamp(path);
 }
 
 /* ---------- recently used presentations (desktop app; shown on the home screen) ---------- */
@@ -80,11 +92,10 @@ export async function renameCurrentFile(newTitle) {
   const name = safeName(newTitle) + '.mprezi';
   if (isTauri() && currentPath) {
     if (baseName(currentPath) === name) return name;
-    const {rename, exists} = await import('@tauri-apps/plugin-fs');
-    const sep = currentPath.includes('\\') && !currentPath.includes('/') ? '\\' : '/';
+    const {invoke} = await import('@tauri-apps/api/core');
     const target = currentPath.slice(0, currentPath.length - baseName(currentPath).length) + name;
-    if (await exists(target)) throw new Error(`Ebben a mappában már van „${name}” nevű fájl.`);
-    await rename(currentPath, target);
+    await invoke('rename_document', {from: currentPath, to: target});      // same folder only; never over another file
+    const st = stamps.get(currentPath); stamps.delete(currentPath); if (st != null) stamps.set(target, st);
     forgetRecent(currentPath); currentPath = target; noteRecent(target); return name;
   }
   if (currentHandle && currentHandle.move) { if (currentHandle.name !== name) await currentHandle.move(name); return currentHandle.name; }
@@ -99,10 +110,9 @@ export async function currentFileExists() {
 export async function saveExport(blob, title, ext, label) {
   if (isTauri()) {
     const {save} = await import('@tauri-apps/plugin-dialog');
-    const {writeFile} = await import('@tauri-apps/plugin-fs');
     const path = await save({defaultPath: safeName(title) + '.' + ext, filters: [{name: label, extensions: [ext]}]});
     if (!path) return 'Mentés megszakítva';
-    await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+    await writeFileSafely(path, new Uint8Array(await blob.arrayBuffer()));
     return 'Mentve';
   }
   return download(safeName(title) + '.' + ext, blob);
@@ -150,6 +160,7 @@ export async function openPathFile(path) {
   const {readFile} = await import('@tauri-apps/plugin-fs');
   const bytes = await readFile(path);
   if (/\.mprezi$/i.test(path)) noteRecent(path);
+  await noteStamp(path);
   return {data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), path, name: baseName(path)};
 }
 /** Desktop: files the operating system asked us to open (double-click), plus later requests. */
@@ -320,10 +331,9 @@ const TPL_FILTER = [{name: 'Matekos Prezi Sablon', extensions: ['mpsab']}];
 export async function saveTemplateFile(blob, suggested) {
   if (isTauri()) {
     const {save} = await import('@tauri-apps/plugin-dialog');
-    const {writeFile} = await import('@tauri-apps/plugin-fs');
     const path = await save({defaultPath: safeName(suggested) + '.mpsab', filters: TPL_FILTER});
     if (!path) return null;
-    await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+    await writeFileSafely(path, new Uint8Array(await blob.arrayBuffer()));
     lastTplPath = path; return baseName(path);
   }
   const url = URL.createObjectURL(blob), a = document.createElement('a');

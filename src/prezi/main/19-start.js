@@ -1,7 +1,14 @@
 /* ================================================================== start */
 (async function init() {
   if (lsGet(LS.panel) === '0') { mainEl.classList.add('noprops'); document.body.classList.add('noprops-on'); }
-  const saved = await loadAutosave();
+  addEventListener('mathjax-failed', () => alertBox('A képletek megjelenítője nem indult el, ezért a képletek most TeX-kódként látszanak (a bemutató tartalma nem sérült). Zárd be és indítsd újra a programot; ha így marad, telepítsd újra.'));
+  let saved = await loadAutosave();
+  // the last session ended with "quit without saving": the presentation is opened again from its file
+  if (saved && saved.reopen && !saved.doc) {
+    try { const r = await openPathFile(saved.reopen), u = await unpackMprezi(r.data); saved = {doc: u.doc, media: u.media, path: r.path, title: r.name.replace(/\.mprezi$/i, ''), dirty: false}; }
+    catch (e) { saved = null; }
+  }
+  if (saved?.doc) { try { cleanDoc(saved.doc); saved.media = cleanMedia(saved.media); } catch (e) { saved = null; } }
   let fontKey = FONT_SETS[saved?.doc?.font] ? saved.doc.font : DEFAULT_FONT;
   startMathJax(FONT_SETS[fontKey].math);
   loadTextFamily('bonum');                         // the logo
@@ -33,14 +40,20 @@
         const r = await quitBox();
         if (r === 'stay') return;
         if (r === 'save') { await doSave(false); if (dirty) return; }
-        clearTimeout(autoT); await autosave({...autoValue(), dirty: false}); await win.destroy();
+        // quit without saving: the changes are really thrown away – next time the presentation comes back from its
+        // file as it is on the disk (one never saved starts afresh)
+        clearTimeout(autoT);
+        const p = getCurrentPath();
+        if (r === 'quit') await autosave(p ? {reopen: p, title: doc.title, dirty: false, media: {}} : {title: doc.title, dirty: false, discarded: true, media: {}});
+        else await autosave({...autoValue(), dirty: false});
+        await win.destroy();
       });
     } catch (e) { /* not available */ }
     // a Matekos Prezi Sablon (.mpsab) opened from the system: a new presentation with that template
     const openSys = async path => {
       if (/\.mpsab$/i.test(path)) {
         try { const {readFile} = await import('@tauri-apps/plugin-fs'); const buf = (await readFile(path)).buffer; if (!await newPresentation()) return; await templateFromFile({buf, name: path.split(/[\\/]/).pop(), path}); }
-        catch (e) { toast('A sablon nem nyitható meg: ' + (e?.message || e)); }
+        catch (e) { toast('A sablon nem nyitható meg: ' + errText(e)); }
         return;
       }
       if (!await okToReplace('A nem mentett módosítások elvesznek. Megnyitod a másik bemutatót?', 'Megnyitás')) return;

@@ -29,3 +29,30 @@ test('Word lists (paragraphs with mso-list) become real lists', () => {
 test('text copied inside the app is kept as it is (without sizes)', () => {
   assert.equal(cleanPastedHTML('<p data-pm-slice="1 1 []" style="font-size: 12px;color:red">x</p>'), '<p data-pm-slice="1 1 []" style="color:red">x</p>');
 });
+
+// formulas coming in (as in Matekos Doksi)
+const { joinPastedTeX, mathmlToTeX, wordEquationToTeX, rtfEquations } = await import('../src/prezi/paste.js');
+const B = String.fromCharCode(92);
+test('pasted plain text: an environment or $$…$$ over several lines stays one formula', () => {
+  assert.equal(joinPastedTeX(`Rendszer:\n${B}begin{align}\nx+y&=5${B}${B}\nx-y&=1\n${B}end{align}\nvége`), `Rendszer:\n${B}begin{align} x+y&=5${B}${B} x-y&=1 ${B}end{align}\nvége`);
+  assert.equal(joinPastedTeX('ár: 5$\n\nés 10$'), 'ár: 5$\n\nés 10$');            // never across an empty line
+});
+test('MathML from web pages: its TeX annotation, or converted', () => {
+  const d = new DOMParser().parseFromString(`<math><semantics><mrow><msup><mi>a</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">{${B}displaystyle a^{2}}</annotation></semantics></math>`, 'text/html');
+  assert.equal(mathmlToTeX(d.querySelector('math')), 'a^{2}');
+  const html = `<p>Wiki: <span class="mwe-math-element"><math><mi>x</mi><mo>≤</mo><mn>2</mn></math><img src="x.svg"></span> vége</p>`;
+  assert.match(cleanPastedHTML(html), /^<p>Wiki: <span data-tex="[^"]+" data-display="0" data-wrap="1"><\/span> vége<\/p>$/);
+});
+test('equations pasted from Word (OMML in the clipboard HTML) become formulas; their pictures are dropped', () => {
+  const eq = `<m:oMath><m:sSup><m:e><m:r>y</m:r></m:e><m:sup><m:r>2</m:r></m:sup></m:sSup></m:oMath>`;
+  assert.equal(wordEquationToTeX(eq), '{y}^{2}');
+  const html = `<p class=MsoNormal>Word: <!--[if gte msEquation 12]>${eq}<![endif]--><![if !msEquation]><span><img src="file:///C:/x.png"></span><![endif]> vége</p>`;
+  assert.equal(cleanPastedHTML(html), '<p>Word: <span data-tex="{y}^{2}" data-display="0" data-wrap="1"></span> vége</p>');
+});
+test('superscripts and subscripts survive the paste', () => {
+  assert.equal(cleanPastedHTML('<p>x<sup>2</sup> és a<span style="vertical-align:sub">1</span></p>'), '<p>x<sup>2</sup> és a<sub>1</sub></p>');
+});
+test('MathType objects: no RTF -> none found; an object that is not an equation is skipped', () => {
+  assert.deepEqual(rtfEquations(''), []);
+  assert.deepEqual(rtfEquations('{\rtf1{\object{\*\objclass Excel.Sheet}{\*\objdata 00}}}'), []);
+});

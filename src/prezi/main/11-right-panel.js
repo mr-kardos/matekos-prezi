@@ -50,9 +50,7 @@ function positionBody() {
     ${o.placeholder && mode === 'slides' ? `<div class="phint">${esc(phName(o.placeholder))} helykitöltő – helye és formája az elrendezést követi, amíg itt nem módosítod.</div>` : ''}`;
 }
 function layersBody() {
-  const objs = tgt().objects, one = selObj(), top = one && tgt().objects.includes(one);
-  const dis = top && !one.locked ? '' : 'disabled';
-  const multiTop = tgt().objects.filter(o => selIds.includes(o.id)).length > 1;
+  const objs = tgt().objects;
   const rows = [...objs].reverse().map(o => `<div class="lyr${selIds.includes(o.id) ? ' on' : ''}${o.locked ? ' isl' : ''}${o.hidden ? ' ish' : ''}" draggable="true" data-id="${o.id}">
     <span class="grip">${svgIcon('grip')}</span>${svgIcon(typeIcon(o))}<span class="lname">${esc(o.name ?? TYPE_LABEL[o.type] ?? '')}${o.type === 'group' ? ` <small>(${o.children.length})</small>` : ''}</span>
     <button class="lk eye${o.hidden ? ' on' : ''}" data-hide="${o.id}" title="${o.hidden ? 'Megjelenítés' : 'Elrejtés (a dián, a lejátszásban és az exportban sem látszik)'}">${svgIcon(o.hidden ? 'eyeOff' : 'eye')}</button>
@@ -71,7 +69,7 @@ function renderProps() {
         if (P.locked) return `<button class="pbcard locked" disabled title="${esc(P.note)}"><i style="--a:${sw[0]};--b:${sw[1]}"></i><span>${svgIcon('lock')}${P.label}</span><small>Hamarosan</small></button>`;
         return `<button class="pbcard${curTpl === P.label && !doc.customTpl?.on ? ' on' : ''}" data-preset="${k}" title="${esc(P.note)}"><i style="--a:${sw[0]};--b:${sw[1]}"></i><span>${P.label}</span></button>`; }).join('')}
         ${doc.customTpl ? `<button class="pbcard custom${doc.customTpl.on ? ' on' : ''}" data-preset="custom" title="Sablonfájlból: ${esc(doc.customTpl.name)}"><i style="--a:#ffffff;--b:#2e4a9e"></i><span>${esc(doc.customTpl.name)}</span><small>sablonfájlból</small></button>` : ''}</div>
-      <div class="pbfile">${doc.customTpl?.on ? `<button class="btn primary" id="tplUpdate" title="A sablonfájl felülírása a mostani beállításokkal (különben a változások csak ebbe a bemutatóba kerülnek)">Sablonfájl frissítése</button>` : ''}<button class="btn" id="tplToFile" title="A mester, a diatípusok, a szövegstílusok és az alap betűtípus egy Matekos Prezi Sablon fájlba">Sablon mentése fájlba…</button><button class="btn" id="tplFromFile" title="Egy Matekos Prezi Sablon fájl használata ebben a bemutatóban">Sablonfájl importálása…</button></div>
+      <div class="pbfile">${doc.customTpl?.on ? `<button class="btn primary" id="tplUpdate" title="A sablonfájl felülírása a mostani beállításokkal (különben a változások csak ebbe a bemutatóba kerülnek)">Sablonfájl frissítése</button>` : ''}<button class="btn" id="tplToFile" title="A mester, az elrendezések, a szövegstílusok és az alap betűtípus egy Matekos Prezi Sablon fájlba">Sablon mentése fájlba…</button><button class="btn" id="tplFromFile" title="Egy Matekos Prezi Sablon fájl használata ebben a bemutatóban">Sablonfájl importálása…</button></div>
       <div class="pbnote">Válassz kész sablont, és szabd tovább lent és a dián – a módosítások ebbe a fájlba mentődnek. Új bemutató mindig a Sima sablonnal indul. Az Elmélet sablon hamarosan érkezik.</div></section>`;
     const isM = tcur === 'master', L = tgt();
     h += `<section><div class="fgrid">
@@ -295,7 +293,6 @@ function animBody() {
       ${np > nb ? `<label class="chk opts" title="A képlet új sora (\\\\), a nagy szóköz (\\quad, \\qquad) és a következtetésnyíl (⇒, ⇔) után új lépés kezdődik – összesen ${np} lépés"><input type="checkbox" data-k="byParts" ${a.byParagraph === 'parts' ? 'checked' : ''} ${rotOff}> Képletek részenként is (${np} lépés)</label>` : ''}
     </div>`;
   }).join('');
-  const dis = o ? '' : 'disabled title="Előbb jelölj ki egy objektumot (vagy csoportot)"';
   return `${o ? `<div class="btnrow addrow"><button class="btn" data-add="entr" style="--c:${CLS_COLOR.entr}">+ Belépő</button><button class="btn" data-add="emph" style="--c:${CLS_COLOR.emph}">+ Kiemelés</button><button class="btn" data-add="exit" style="--c:${CLS_COLOR.exit}">+ Kilépő</button></div>`
       : '<div class="phint" style="margin:0 0 8px">Animáció hozzáadásához jelölj ki egy objektumot.</div>'}
     ${s.anims.length ? `<h4>Idővonal</h4>${timelineHTML(list)}` : ''}

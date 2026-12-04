@@ -1,7 +1,7 @@
 // Text boxes use the Matekos Doksi editor: the same TipTap extensions, formula node ($…$ typing,
 // pasted TeX, formula editor), tables and lists. A box that is not being edited is drawn from the same
 // document with the same HTML, CSS and MathJax rendering, so it looks exactly like the live editor.
-import { Editor, Extension, InputRule, generateHTML } from '@tiptap/core';
+import { Editor, Extension, InputRule, generateHTML, getSchema } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import Document from '@tiptap/extension-document';
 import StarterKit from '@tiptap/starter-kit';
@@ -15,9 +15,9 @@ import { ParaFormat, KvBulletList, KvOrderedList, ListMarkers, KvTable, KvTableR
 import { layoutTabs } from '../tabs.js';
 import { renderInto, mathStyleOf } from '../math.js';
 import { emptyDoc } from './model.js';
-import { cleanPastedHTML } from './paste.js';
+import { cleanPastedHTML, joinPastedTeX, hasMathType, rtfEquations } from './paste.js';
 
-const hooks = {onEdit: null, onRendered: null, onPreview: null, getScale: null};
+const hooks = {onEdit: null, onRendered: null, onPreview: null, getScale: null, notice: null};
 
 /** Upper case display (the typed letters stay as they were): <span style="text-transform:uppercase">. */
 const TextCase = Extension.create({
@@ -124,6 +124,18 @@ function extensions(kind = 'text') {
   ];
 }
 const STATIC_EXT = {text: extensions('text'), table: extensions('table')};
+const SCHEMA = {text: getSchema(STATIC_EXT.text), table: getSchema(STATIC_EXT.table)};
+const readable = new WeakMap();
+/** Can this version show and edit the text? Not when it contains something it does not know (made by a newer
+ *  version, or damaged): such a box is shown with a notice, cannot be opened, and is saved back unchanged. */
+export function docReadable(json, kind = 'text') {
+  if (!json || typeof json !== 'object') return !json;
+  if (readable.has(json)) return readable.get(json);
+  let ok = false;
+  try { SCHEMA[kind === 'table' ? 'table' : 'text'].nodeFromJSON(json).check(); ok = true; } catch (e) { ok = false; }
+  readable.set(json, ok); return ok;
+}
+export const UNREADABLE_MSG = 'Ez a szöveg a Matekos Prezi egy újabb verziójával készült (vagy sérült), ebben a verzióban nem jeleníthető meg és nem szerkeszthető. Mentéskor változatlanul megmarad – frissítsd a programot.';
 
 /* ---------- list markers for the static view (same output as the ListMarkers plugin) ---------- */
 const DEFAULT_BULLETS = ['•', '◦', '▪'];
@@ -182,9 +194,14 @@ export function layoutStaticTabs(root) {
 /** Draw a text document into `host` (a .txt element) without an editor. Returns the content element. */
 export function renderStatic(host, json, onRendered, kind = 'text') {
   const pm = document.createElement('div'); pm.className = 'ProseMirror';
+  if (!docReadable(json, kind)) {
+    const p = document.createElement('p'); p.className = 'unreadable'; p.textContent = '⚠ ' + UNREADABLE_MSG;
+    pm.appendChild(p); host.innerHTML = ''; host.appendChild(pm); return pm;
+  }
   let html = '';
   try { html = generateHTML(json || emptyDoc(), STATIC_EXT[kind]); } catch (e) { html = kind === 'table' ? '' : '<p></p>'; }
   pm.innerHTML = html;
+  for (const sp of pm.querySelectorAll('span.math')) sp.textContent = '';   // the $TeX$ written for the clipboard: the drawing comes in its place
   for (const t of pm.querySelectorAll(':scope > table')) { const w = document.createElement('div'); w.className = 'tableWrapper'; t.replaceWith(w); w.appendChild(t); }
   addMarkers(pm);
   for (const b of pm.querySelectorAll('p, h1, h2, h3')) {
@@ -205,6 +222,20 @@ export function renderStatic(host, json, onRendered, kind = 'text') {
 export { pieceEls } from './parts.js';
 export function mathPending(root) { return !!root.querySelector('.math .mpending:not(.merr)'); }
 
+/** Word text with MathType / Equation Editor objects (as in Matekos Doksi): their data is in the RTF of the copied text
+ *  (the webview shows it to the page on Windows, never on the Mac – there the app reads it itself). The formulas are
+ *  put in place of the objects and the text is pasted as usual. */
+async function pasteMathType(view, html, rtf) {
+  if (!rtf && window.__TAURI_INTERNALS__) { try { const {invoke} = await import('@tauri-apps/api/core'); rtf = await invoke('clipboard_rtf'); } catch (e) { rtf = ''; } }
+  let tex = [];
+  try { tex = rtfEquations(rtf || ''); } catch (e) { tex = []; }
+  let clean;
+  try { clean = cleanPastedHTML(html, {mathType: tex}); } catch (e) { clean = html; }
+  if (view.isDestroyed) return;
+  view.pasteHTML(clean);
+  const want = (html.match(/o:OLEObject[^>]*ProgID="?(Equation\.|MathType)/gi) || []).length, got = tex.filter(Boolean).length;
+  if (got < want) hooks.notice?.(got ? `${want - got} MathType-képletet nem sikerült beolvasni – a helyükön egy bekeretezett kérdőjel áll.` : 'A MathType-képleteket nem sikerült beolvasni – a helyükön egy bekeretezett kérdőjel áll.');
+}
 /** Live editor inside a text box. */
 export function mountEditor(host, json, {onUpdate, onSelection, onFocus, onBlur} = {}, kind = 'text') {
   host.innerHTML = '';
@@ -215,7 +246,17 @@ export function mountEditor(host, json, {onUpdate, onSelection, onFocus, onBlur}
     editorProps: {
       attributes: {spellcheck: 'true', lang: 'hu'},
       // pasted text and formulas take the size and font of the text box
-      transformPastedHTML: cleanPastedHTML,
+      transformPastedHTML: html => { try { return cleanPastedHTML(html); } catch (e) { return html; } },
+      // plain text: a TeX environment or $$…$$ written over several lines arrives as one formula
+      transformPastedText: text => { try { return joinPastedTeX(text); } catch (e) { return text; } },
+      handlePaste(view, event) {
+        // Word text with MathType objects: their formulas are read from the clipboard's RTF first
+        const html = event.clipboardData && event.clipboardData.getData('text/html');
+        if (!html || !hasMathType(html) || /data-pm-slice/.test(html)) return false;
+        event.preventDefault();
+        pasteMathType(view, html, event.clipboardData.getData('text/rtf'));
+        return true;
+      },
       handleDOMEvents: {
         dragstart: (view, e) => { if (e.target?.closest?.('td,th')) { e.preventDefault(); return true; } return false; }
       }

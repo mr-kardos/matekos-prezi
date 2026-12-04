@@ -1,13 +1,157 @@
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::{Emitter, Manager};
+use tauri_plugin_fs::FsExt;
 
-/// Files the app was asked to open (double-clicked .mprezi files), waiting for the window to pick them up.
+/// Files the app was asked to open (double-clicked .mprezi / .mpsab files), waiting for the window to pick them up.
 struct OpenedFiles(Mutex<Vec<String>>);
 
 #[tauri::command]
 fn take_opened_files(state: tauri::State<OpenedFiles>) -> Vec<String> {
     std::mem::take(&mut *state.0.lock().unwrap())
+}
+
+/// Writes a file so that a crash, a power cut or a full disk in the middle of saving can never ruin the previous
+/// version: the new content goes into a temporary file next to it (a name of its own, so two windows never share
+/// it), is flushed to the disk, and then takes the place of the old file in one step (on Windows too: `rename`
+/// replaces an existing file).
+fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó fájlnév"))?
+        .to_string_lossy()
+        .to_string();
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let tmp = dir.join(format!(".{name}.{stamp}.tmp"));
+    let result = (|| {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+        drop(f);
+        // OneDrive, an antivirus or the search indexer may hold the old file for a moment: a few tries
+        let mut tries = 0;
+        loop {
+            match fs::rename(&tmp, path) {
+                Ok(()) => return Ok(()),
+                Err(e) if tries < 5 && e.kind() == io::ErrorKind::PermissionDenied => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result?;
+    #[cfg(unix)]
+    if let Ok(d) = fs::File::open(&dir) {
+        let _ = d.sync_all(); // the new directory entry is on the disk too
+    }
+    Ok(())
+}
+
+/// Splits the raw body of `save_file`: 4 bytes (little endian) path length, the path (UTF-8), then the file.
+fn split_body(body: &[u8]) -> Result<(String, &[u8]), String> {
+    if body.len() < 4 {
+        return Err("hibás mentési kérés".into());
+    }
+    let n = u32::from_le_bytes([body[0], body[1], body[2], body[3]]) as usize;
+    if body.len() < 4 + n {
+        return Err("hibás mentési kérés".into());
+    }
+    let path = String::from_utf8(body[4..4 + n].to_vec()).map_err(|_| "hibás fájlnév".to_string())?;
+    Ok((path, &body[4 + n..]))
+}
+
+/// Save a presentation or template file (raw bytes) – only a file the user chose (save / open dialog, double-click)
+/// may be written.
+#[tauri::command]
+fn save_file(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
+        return Err("hibás mentési kérés".into());
+    };
+    let (path, data) = split_body(body)?;
+    let p = PathBuf::from(&path);
+    if !app.fs_scope().is_allowed(&p) {
+        return Err("Ehhez a fájlhoz a programnak nincs hozzáférése. Mentsd a „Mentés másként” paranccsal.".into());
+    }
+    write_atomic(&p, data).map_err(|e| e.to_string())
+}
+
+/// Rename the presentation's own file (the title box): only to a new name in the same folder, with the same extension.
+#[tauri::command]
+fn rename_document(app: tauri::AppHandle, from: String, to: String) -> Result<(), String> {
+    let (f, t) = (PathBuf::from(&from), PathBuf::from(&to));
+    if !app.fs_scope().is_allowed(&f) {
+        return Err("Ehhez a fájlhoz a programnak nincs hozzáférése.".into());
+    }
+    let ext = |p: &Path| p.extension().map(|e| e.to_string_lossy().to_lowercase());
+    if f.parent() != t.parent() || ext(&f) != ext(&t) || t.file_name().is_none() {
+        return Err("A fájl csak ugyanabban a mappában nevezhető át.".into());
+    }
+    if t.exists() {
+        return Err(format!(
+            "Ebben a mappában már van „{}” nevű fájl.",
+            t.file_name().unwrap().to_string_lossy()
+        ));
+    }
+    fs::rename(&f, &t).map_err(|e| e.to_string())?;
+    app.fs_scope().allow_file(&t).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// When the file was last changed (milliseconds), to notice that another window or program changed it since it was
+/// opened or saved here. None when it cannot be read.
+#[tauri::command]
+fn file_stamp(app: tauri::AppHandle, path: String) -> Option<u64> {
+    let p = PathBuf::from(&path);
+    if !app.fs_scope().is_allowed(&p) {
+        return None;
+    }
+    let m = fs::metadata(&p).ok()?.modified().ok()?;
+    Some(m.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64)
+}
+
+/// The clipboard as RTF (empty when there is none). Word puts MathType equations on the clipboard only as embedded
+/// objects: their data is in the RTF version of the copied text, which the webview does not show to the page on the
+/// Mac (and not always on Windows). Pasting reads it from here and turns the equations into formulas.
+#[tauri::command]
+async fn clipboard_rtf() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(o) = std::process::Command::new("pbpaste").args(["-Prefer", "rtf"]).output() {
+            let s = String::from_utf8_lossy(&o.stdout).to_string();
+            if s.starts_with("{\\rtf") {
+                return s;
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        if let Ok(o) = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Format Text -TextFormatType Rtf -Raw"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            let s = String::from_utf8_lossy(&o.stdout).to_string();
+            if s.starts_with("{\\rtf") {
+                return s;
+            }
+        }
+    }
+    String::new()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -21,11 +165,18 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        // the files the user chose stay usable after a restart (recent presentations, the one being edited)
+        .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(OpenedFiles(Mutex::new(files)))
-        .invoke_handler(tauri::generate_handler![take_opened_files])
+        .manage(OpenedFiles(Mutex::new(files.clone())))
+        .invoke_handler(tauri::generate_handler![take_opened_files, save_file, rename_document, file_stamp, clipboard_rtf])
         .build(tauri::generate_context!())
         .expect("error while running Matekos Prezi");
+
+    // the program may read (and save) exactly the files it was asked to open – nothing else on the disk
+    for f in &files {
+        let _ = app.fs_scope().allow_file(f);
+    }
 
     app.run(|handle, event| {
         // macOS: documents arrive as an "open files" event (also while the app is already running)
@@ -36,6 +187,9 @@ pub fn run() {
                 .filter_map(|u| u.to_file_path().ok())
                 .map(|p| p.to_string_lossy().to_string())
                 .collect();
+            for p in &paths {
+                let _ = handle.fs_scope().allow_file(p);
+            }
             if let Some(state) = handle.try_state::<OpenedFiles>() {
                 state.0.lock().unwrap().extend(paths.iter().cloned());
             }
@@ -43,4 +197,52 @@ pub fn run() {
         }
         let _ = (&handle, &event);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{split_body, write_atomic};
+    use std::fs;
+
+    #[test]
+    fn atomic_write_replaces_the_file_and_leaves_no_temporary_file() {
+        let dir = std::env::temp_dir().join(format!("mprezi-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("próba bemutató.mprezi");
+        write_atomic(&p, b"first").unwrap();
+        write_atomic(&p, "második – ő ű".as_bytes()).unwrap();
+        assert_eq!(fs::read_to_string(&p).unwrap(), "második – ő ű");
+        let left: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left.len(), 1, "temporary files left behind: {left:?}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_keeps_the_old_file() {
+        let dir = std::env::temp_dir().join(format!("mprezi-test2-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.mprezi");
+        fs::write(&p, "old").unwrap();
+        // the target is a directory now: the swap fails, the old content (here: the directory) is untouched
+        let bad = dir.join("folder.mprezi");
+        fs::create_dir_all(bad.join("inside")).unwrap();
+        assert!(write_atomic(&bad, b"new").is_err());
+        assert!(bad.join("inside").exists());
+        assert_eq!(fs::read_to_string(&p).unwrap(), "old");
+        let tmp: Vec<_> = fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(tmp.is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_save_request_carries_path_and_bytes() {
+        let path = "C:\\Tanár\\óra – 1.mprezi";
+        let mut body = (path.len() as u32).to_le_bytes().to_vec();
+        body.extend_from_slice(path.as_bytes());
+        body.extend_from_slice(&[0, 1, 2, 255]);
+        let (p, d) = split_body(&body).unwrap();
+        assert_eq!(p, path);
+        assert_eq!(d, &[0, 1, 2, 255]);
+        assert!(split_body(&[9, 0, 0, 0, 1]).is_err());
+    }
 }

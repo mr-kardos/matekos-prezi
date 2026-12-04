@@ -1,7 +1,13 @@
 /* ================================================================== history */
 function snapshot() { return JSON.stringify({doc, cur, mode, tcur}); }
+let autoFailed = false;               // the last automatic save did not succeed: shown until one does
 function setStatus(t) {
   const f = currentFileName(), st = $('#status');
+  if (!t && autoFailed) {
+    st.className = 'status warn'; st.textContent = 'Az automatikus mentés nem sikerült';
+    st.title = 'A munkád most nincs biztonsági mentésben. Mentsd el a bemutatót (Ctrl/⌘+S), vagy szabadíts fel helyet a lemezen.';
+    return;
+  }
   st.className = 'status ' + (t ? 'msg' : dirty || !f ? 'unsaved' : 'saved');
   st.textContent = t ?? (dirty ? 'Nem mentett' : f ? 'Mentve' : 'Még nincs mentve');
   if (t === 'Mentve') st.className = 'status saved';
@@ -10,7 +16,14 @@ function setStatus(t) {
 function resetHistory() { history = [snapshot()]; hIdx = 0; dirty = false; $('#docTitle').value = doc.title || 'Névtelen bemutató'; setStatus(''); }
 let autoT = 0;
 const autoValue = () => ({doc: JSON.parse(snapshot()).doc, media, title: doc.title, path: getCurrentPath(), handle: getCurrentHandle(), dirty});
-function saveSoon() { clearTimeout(autoT); autoT = setTimeout(() => autosave(autoValue()), 1200); }
+function saveSoon() { clearTimeout(autoT); autoT = setTimeout(saveLocal, 1200); }
+/** The automatic save (crash protection); a failure stays visible in the status line until a save succeeds. */
+async function saveLocal() {
+  const ok = await autosave(autoValue());
+  if (ok) { if (autoFailed) { autoFailed = false; setStatus(); } return; }
+  if (!autoFailed) toast('Az automatikus mentés nem sikerült – mentsd el a bemutatót!');
+  autoFailed = true; setStatus();
+}
 /** The math font is chosen when MathJax starts – a different font set restarts the editor with the same presentation. */
 async function restartWithFont(key) {
   busy('Betűtípus váltása…');
@@ -57,6 +70,14 @@ function restore(i) {
   cur = Math.min(s.cur, doc.slides.length - 1); if (mode === 'template' && tcur !== 'master' && !doc.templates[tcur]) tcur = 'master';
   selIds = selIds.filter(id => objById(id)); sel = selIds.length === 1 ? selIds[0] : null; renderAll(); saveSoon();
 }
-const undo = () => { if (editing) return ed.commands.undo(); if (hIdx > 0) restore(hIdx - 1); };
-const redo = () => { if (editing) return ed.commands.redo(); if (hIdx < history.length - 1) restore(hIdx + 1); };
+/* Inside a text box, undo / redo first go through the box's own steps; when there is none left, the box closes and
+   the presentation's history goes on (a box moved or restyled before it was opened comes back too) */
+const undo = () => {
+  if (editing && ed) { if (ed.can().undo()) return ed.commands.undo(); exitEdit(); }
+  if (hIdx > 0) restore(hIdx - 1);
+};
+const redo = () => {
+  if (editing && ed) { if (ed.can().redo()) return ed.commands.redo(); exitEdit(); }
+  if (hIdx < history.length - 1) restore(hIdx + 1);
+};
 

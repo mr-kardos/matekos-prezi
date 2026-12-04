@@ -38,6 +38,10 @@ jobs:
 
       - run: npm ci
 
+      # no installer from code that does not pass its checks
+      - run: npm run lint
+      - run: npm test
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

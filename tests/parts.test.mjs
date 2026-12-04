@@ -4,8 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { markTex, partCount, markDoc, PART_MARK } from '../src/prezi/parts.js';
+import { autoFences } from '../src/texfix.js';
 
 const cut = tex => markTex(tex).tex.split(PART_MARK).map(s => s.trim());
 const CASES = [
@@ -23,6 +25,9 @@ const CASES = [
   ['a \\\\ b \\\\ c', ['a \\\\', 'b \\\\', 'c']],
   ['x \\quad\\quad\\, \\Leftrightarrow ~ y \\qquad z^2', ['x \\quad\\quad\\, \\Leftrightarrow', '~ y \\qquad', 'z^2']],
   ['a \\to b \\rightarrow c', ['a \\to b \\rightarrow c']],             // plain arrows do not cut
+  // brackets grow with their content (drawn as \left…\right): never cut inside a pair; an unpaired one (interval) is no pair
+  ['f(a \\quad b) \\Rightarrow [c \\quad d] \\quad \\{e \\Rightarrow g\\}', ['f(a \\quad b) \\Rightarrow', '[c \\quad d] \\quad', '\\{e \\Rightarrow g\\}']],
+  ['x \\in ]a; b[ \\quad y', ['x \\in ]a; b[ \\quad', 'y']],
   ['', ['']],
 ];
 
@@ -74,13 +79,16 @@ test('rendered pieces: text and formula parts in reading order, also for a formu
 
 test('the markers leave the formula exactly as MathJax draws it without them', async () => {
   const require = createRequire(import.meta.url);
-  const MJ = await require('mathjax').init({
-    loader: {load: ['input/tex', 'output/svg', 'adaptors/liteDOM'], paths: {'mathjax-bonum': path.dirname(require.resolve('@mathjax/mathjax-bonum-font/package.json'))}},
+  // file:// URLs: MathJax's loader cannot read plain absolute paths on Windows ("C:/…")
+  const dirOf = p => pathToFileURL(path.dirname(require.resolve(p))).href;
+  const MJ = (await require('mathjax').init({
+    loader: {load: ['input/tex', 'output/svg', 'adaptors/liteDOM'], paths: {mathjax: dirOf('mathjax/package.json'), 'mathjax-bonum': dirOf('@mathjax/mathjax-bonum-font/package.json')}},
     output: {font: 'mathjax-bonum'}, svg: {fontCache: 'none'}
-  });
+  })) || globalThis.MathJax;
   const A = MJ.startup.adaptor, draw = async tex => A.outerHTML(await MJ.tex2svgPromise(tex, {display: false}));
   const plain = s => s.replace(/ data-latex="[^"]*"/g, '').replace(/<g data-mml-node="mspace" class="mpb"[^>]*><\/g>/g, '');
-  for (const [tex] of CASES) if (tex) for (const wrap of [t => '\\displaystyle ' + t, t => '\\displaystyle \\boldsymbol{' + t + '}']) {
+  // as the app draws them: brackets that grow (texfix.js autoFences), plain and bold
+  for (const [tex] of CASES) if (tex) for (const wrap of [t => '\\displaystyle ' + autoFences(t), t => '\\displaystyle \\boldsymbol{' + autoFences(t) + '}']) {
     const m = markTex(tex), a = await draw(wrap(tex)), b = await draw(wrap(m.tex));
     assert.ok(!/merror|data-mjx-error/.test(b), 'no TeX error: ' + tex);
     assert.equal((b.match(/class="mpb"/g) || []).length, m.breaks, 'every marker is drawn: ' + tex);

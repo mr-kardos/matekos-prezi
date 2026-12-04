@@ -1,7 +1,8 @@
 /* ================================================================== text editing (Matekos Doksi editor) */
-setTextHooks({onEdit: (pos, node) => openMath(pos, node), onRendered: onMathRendered, onPreview: p => showPreview(p), getScale: () => scale});
+setTextHooks({onEdit: (pos, node) => openMath(pos, node), onRendered: onMathRendered, onPreview: p => showPreview(p), getScale: () => scale, notice: t => toast(t)});
 function enterEdit(id, ev) {
   const o = objById(id); if (!isTextLike(o) || o.locked || o.field) return;
+  if (!docReadable(o.doc, kindOf(o))) { toast(UNREADABLE_MSG); return; }
   if (sel !== id) { setSel([id]); curAnim = null; }
   editing = id; editBase = hIdx; editNav = false;
   editFlags = [];
@@ -22,12 +23,20 @@ function enterEdit(id, ev) {
     onSelection: () => { updateRibbon(); drawTableHandles(); drawMathCaret(); },
     onBlur: () => { drawMathCaret(); showPreview(null); }
   }, kindOf(o));
-  ed.view.dom.addEventListener('keydown', ke => { if (ke.key === 'Escape' && !isMathEditorOpen()) { ke.preventDefault(); exitEdit(); } });
+  ed.view.dom.addEventListener('keydown', ke => { if (ke.key === 'Escape' && !isMathEditorOpen() && !openPop) {   // (an open popup: Esc closes only that)
+    ke.preventDefault(); exitEdit(); } });
   txt.addEventListener('keydown', ke => {                  // on the box, so it runs before the editor's own keys
     // the whole table selected + Delete / Backspace: the table object itself goes (not just the cell contents)
     if (isTable(o) && (ke.key === 'Delete' || ke.key === 'Backspace')) {
       const sel_ = ed.state.selection, whole = sel_.constructor.name === 'AllSelection' || (typeof sel_.isRowSelection === 'function' && sel_.isRowSelection() && sel_.isColSelection());
       if (whole) { ke.preventDefault(); ke.stopPropagation(); stopEditor(); setSel([id]); deleteSelected(); }
+    }
+    // Ctrl/⌘+Z when the box has nothing more to undo (or Y / Shift+Z with nothing to redo): the presentation's history
+    // goes on – the box closes and the step before it comes back (it used to stop at the box's own history)
+    const mod = (ke.ctrlKey || ke.metaKey) && !ke.altKey, k = ke.key.toLowerCase();
+    if (mod && (k === 'z' || k === 'y') && ed && !ed.isDestroyed) {
+      const back = k === 'z' && !ke.shiftKey;
+      if (back ? !ed.can().undo() : !ed.can().redo()) { ke.preventDefault(); ke.stopPropagation(); back ? undo() : redo(); }
     }
   }, true);
   let pos = null;
@@ -91,8 +100,19 @@ function openMath(pos, node) {
   if (!node && !sel_.empty) tex = ed.state.doc.textBetween(sel_.from, sel_.to, ' ');
   const editor = ed;
   const finish = () => { if (editor && !editor.isDestroyed && !editor.view.hasFocus()) editor.view.dom.focus({preventScroll: true}); };
+  // the preview shows the formula in the font and weight it will really have there (as in Matekos Doksi)
+  let look = null;
+  try {
+    const host = editor.view.dom.closest('.txt') || editor.view.dom;
+    if (node) look = mathStyleOf(editor.view.nodeDOM(pos), host);
+    else {
+      const at = editor.view.domAtPos(sel_.from), el = at.node.nodeType === 1 ? at.node : at.node.parentElement;
+      look = mathStyleOf(el, host);
+      if ((editor.state.storedMarks || sel_.$from.marks()).some(m => m.type.name === 'bold')) look.bold = true;
+    }
+  } catch (e) { look = null; }
   openMathEditor({
-    tex, editing: !!node, top: $('#app').getBoundingClientRect().bottom + 10, wrap: node ? !!node.attrs.wrap : true,
+    tex, editing: !!node, look, top: $('#app').getBoundingClientRect().bottom + 10, wrap: node ? !!node.attrs.wrap : true,
     onApply: (t, wrap) => {
       if (!editor || editor.isDestroyed) return;
       if (t == null) return finish();

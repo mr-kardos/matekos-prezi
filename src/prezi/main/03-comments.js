@@ -61,8 +61,8 @@ function renderComments() {
   for (const b of $$('#cmtPanel [data-cflt]')) b.classList.toggle('on', b.dataset.cflt === cmtFilter);
   $('#cmtPrev').disabled = $('#cmtNext').disabled = !nOpen;
   const who = x => x.by ? `<span class="cav" style="--c:${avatarColor(x.by)}">${svgIcon('user')}</span><b class="cby">${esc(x.by)}</b>` : '';
-  const where = p => !p ? 'a helye törölve' : p.si >= 0 ? `${p.si + 1}. dia` : p.tk === 'master' ? 'mester' : (doc.templates[p.tk]?.name || 'diatípus');
-  $('#cmtList').innerHTML = list.length ? list.map(c => `<div class="cmtcard${c.done ? ' done' : ''}${c.id === activeCmt ? ' act' : ''}${at[c.id] ? '' : ' lost'}" data-cid="${c.id}">
+  const where = p => !p ? 'a helye törölve' : p.si >= 0 ? `${p.si + 1}. dia` : p.tk === 'master' ? 'mester' : esc(doc.templates[p.tk]?.name || 'elrendezés');
+  $('#cmtList').innerHTML = list.length ? list.map(c => `<div class="cmtcard${c.done ? ' done' : ''}${c.id === activeCmt ? ' act' : ''}${at[c.id] ? '' : ' lost'}" data-cid="${esc(c.id)}">
       <div class="ctop"><span class="cdate">${who(c)}${cmtDate(c.at)} · ${where(at[c.id])}</span>
         <button class="tb mini${c.done ? ' on' : ''}" data-cact="done" title="${c.done ? 'Mégsem megoldott' : 'Megoldva'}">${svgIcon('tick')}</button>
         <button class="tb mini" data-cact="del" title="Megjegyzés törlése">${svgIcon('xmark')}</button></div>
@@ -95,7 +95,7 @@ function removeCommentAnchors(id) {
 function focusCard(id) {
   activeCmt = id;
   for (const c of $$('#cmtList .cmtcard')) c.classList.toggle('act', c.dataset.cid === id);
-  $(`#cmtList [data-cid="${id}"]`)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  $(`#cmtList [data-cid="${CSS.escape(id)}"]`)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
   drawComments();
 }
 function showCommentPlace(id) {
@@ -137,15 +137,49 @@ function drawComments() {
 }
 function setSel(ids) { selIds = [...new Set(ids.filter(Boolean))]; sel = selIds.length === 1 ? selIds[0] : null; }
 
-/** In-app confirmation dialog (works the same in the browser and in the desktop app). */
-function confirmBox(msg, yes = 'Igen') {
-  return new Promise(res => {
-    const box = $('#cfm'); $('#cfmMsg').textContent = msg; $('#cfmYes').textContent = yes; box.hidden = false; $('#cfmYes').focus();
-    const done = v => { box.hidden = true; removeEventListener('keydown', key, true); $('#cfmYes').onclick = $('#cfmNo').onclick = null; res(v); };
-    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); } };
+/* The app's own questions (one box, #cfm; the same as in Matekos Doksi). Enter presses the button that has the focus
+   (as everywhere in Windows and macOS) – it starts on the safe choice, so a quick Enter never throws work away; Esc is
+   the safe choice too. Tab stays inside the box. A question asked while another one is open waits for it.
+   buttons: [{label, value, cls}], focusValue: the button focused first, escValue: what Esc means; html: the message
+   is HTML that the caller built from escaped parts. */
+let dialogChain = Promise.resolve();
+function dialogBox(msg, buttons, focusValue, escValue, html = false) {
+  const run = () => new Promise(res => {
+    const box = $('#cfm'), row = box.querySelector('.cfm-btns'), keep = [...row.children];
+    keep.forEach(b => { b.hidden = true; });
+    const made = buttons.map(b => { const el = document.createElement('button'); el.className = 'btn' + (b.cls ? ' ' + b.cls : ''); el.textContent = b.label; el.onclick = () => done(b.value); row.appendChild(el); return el; });
+    if (html) $('#cfmMsg').innerHTML = msg; else $('#cfmMsg').textContent = msg;
+    box.classList.toggle('report', !!html); box.hidden = false;
+    const back = document.activeElement;
+    (made[buttons.findIndex(b => b.value === focusValue)] || made[0]).focus();
+    function done(v) {
+      box.hidden = true; box.classList.remove('report'); removeEventListener('keydown', key, true); made.forEach(b => b.remove()); keep.forEach(b => { b.hidden = false; });
+      try { back && back.focus && back.focus({preventScroll: true}); } catch (e) { /* gone */ }
+      res(v);
+    }
+    function key(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(escValue); return; }
+      if (e.key === 'Tab') {                                           // focus stays in the box
+        e.preventDefault(); e.stopPropagation();
+        const i = made.indexOf(document.activeElement), n = made.length;
+        made[((i < 0 ? 0 : i) + (e.shiftKey ? n - 1 : 1)) % n].focus(); return;
+      }
+      if (e.key === 'Enter') {                                         // the focused button
+        e.preventDefault(); e.stopPropagation();
+        const f = made.indexOf(document.activeElement);
+        done(f >= 0 ? buttons[f].value : focusValue); return;
+      }
+      if (!box.contains(e.target)) e.stopPropagation();               // no typing into the slide behind it
+    }
     addEventListener('keydown', key, true);
-    $('#cfmYes').onclick = () => done(true); $('#cfmNo').onclick = () => done(false);
   });
+  const p = dialogChain.then(run, run); dialogChain = p.catch(() => {});
+  return p;
 }
+/** Yes / no question: Enter and Esc mean "Mégse" until the user moves to the other button. */
+function confirmBox(msg, yes = 'Igen') {
+  return dialogBox(msg, [{label: 'Mégse', value: false}, {label: yes, value: true, cls: 'danger'}], false, false);
+}
+function alertBox(msg, html = false) { return dialogBox(msg, [{label: 'Rendben', value: true, cls: 'primary'}], true, true, html); }
 const slideIsBlank = s => s.objects.every(o => o.placeholder && isEmptyText(o));
 

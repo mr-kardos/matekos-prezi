@@ -33,7 +33,15 @@ async function prepareFonts(doc) {
   BASE = fontSet(doc.font || 'bonum').text;
   const used = new Set([BASE]);
   JSON.stringify(doc).replace(/MP ([a-z0-9]+)/g, (_, f) => { used.add(f); return _; }).replace(/"font":"([a-z0-9]+)"/g, (_, f) => { used.add(f); return _; });
-  for (const f of used) { try { await family(f); } catch (e) { /* missing family: base font is used */ } }
+  for (const f of [...used, ...FALLBACK]) { try { await family(f); } catch (e) { /* missing family: base font is used */ } }
+}
+/* characters a text font does not have (≤ ∈ → typed as text, Greek in a Latin-only font…): on the slide the browser
+   takes them from another font – the export takes them from these, never an empty box */
+const FALLBACK = ['stix2', 'dejavu'];
+function glyphFont(font, key, ch) {
+  if (font.charToGlyph(ch).index) return font;
+  for (const f of FALLBACK) { const fb = FAMS.get(f)?.[key] || FAMS.get(f)?.r; if (fb && fb.charToGlyph(ch).index) return fb; }
+  return null;                                        // nowhere (e.g. an emoji): left out rather than drawn as a box
 }
 const fontsFor = cs => FAMS.get(familyFromCSS(cs.fontFamily)) || FAMS.get(BASE);
 const fontKey = cs => (parseInt(cs.fontWeight) >= 600 ? 'b' : '') + (/italic|oblique/.test(cs.fontStyle) ? 'i' : '') || 'r';
@@ -70,6 +78,16 @@ function decorations(node, stop) {
    {t, x, y (baseline), size, w} relative to the same (ox, oy) as the drawing; a formula is its TeX code. */
 let TEXTS = null;
 function withTexts(draw) { TEXTS = []; try { return [draw(), TEXTS]; } finally { TEXTS = null; } }
+/** The links of the drawn text (web and e-mail addresses only), in the piece's coordinates: [{url, x, y, w, h}]. */
+const SAFE_URL = /^(https?:|mailto:)/i;
+function linksIn(roots, ox, oy) {
+  const out = [];
+  for (const root of roots) for (const a of root.querySelectorAll ? root.querySelectorAll('a[href]') : []) {
+    const url = a.getAttribute('href'); if (!SAFE_URL.test(url || '')) continue;
+    for (const q of a.getClientRects()) if (q.width && q.height) out.push({url, x: q.left - ox, y: q.top - oy, w: q.width, h: q.height});
+  }
+  return out;
+}
 /** SVG body for everything inside `roots` (elements), relative to (ox, oy). */
 function textBody(roots, stop, ox, oy) {
   let back = '', body = '', lines = '';
@@ -98,7 +116,8 @@ function textBody(roots, stop, ox, oy) {
       }
     }
     // glyphs
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: nd => nd.parentElement.closest('.math') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    // (a formula that could not be drawn is exported as it looks on the slide: its TeX code in red – never left out)
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: nd => nd.parentElement.closest('.math') && !nd.parentElement.closest('.math .merr') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
     const range = document.createRange();
     for (let nd = walker.nextNode(); nd; nd = walker.nextNode()) {
       const cs = getComputedStyle(nd.parentElement), size = parseFloat(cs.fontSize), font = fontsFor(cs)[fontKey(cs)], upper = cs.textTransform === 'uppercase';
@@ -118,7 +137,8 @@ function textBody(roots, stop, ox, oy) {
           const g = upper ? ch.toUpperCase() : ch;
           if (word && Math.abs(word.y - base) > 1) endWord();              // the word goes on in the next line
           if (word) { word.t += g; word.x2 = x + rect.width; } else word = {t: g, x, y: base, x2: x + rect.width};
-          d += cmdsToD((g.length > 1 ? font.getPath(g, x, base, size) : font.charToGlyph(g).getPath(x, base, size)).commands);
+          const gf = g.length > 1 ? font : glyphFont(font, fontKey(cs), g);
+          if (gf) d += cmdsToD((g.length > 1 ? gf.getPath(g, x, base, size) : gf.charToGlyph(g).getPath(x, base, size)).commands);
         }
         const th = Math.max(0.6, 0.06 * size);
         if (dec.u) bars += `<rect x="${n2(x)}" y="${n2(base - font.tables.post.underlinePosition / upm * size - th / 2)}" width="${n2(rect.width)}" height="${n2(th)}"/>`;
@@ -185,25 +205,30 @@ function slidePieces(s, el, model) {
           const PAD = 4, x0 = Math.min(...rs.map(q => q.left)) - PAD, y0 = Math.min(...rs.map(q => q.top)) - PAD, x1 = Math.max(...rs.map(q => q.right)) + PAD, y1 = Math.max(...rs.map(q => q.bottom)) + PAD;
           const html = els.filter(e => !e.ownerSVGElement), svgs = [...new Set(els.filter(e => e.ownerSVGElement).map(topSVG))];
           const [tb, texts] = withTexts(() => textBody(html, txt, x0, y0)), body = tb + svgs.map(v => formulaPart(v, p.part, x0, y0)).join('');
-          pieces.push({key: `${o.id}#${i}`, name: `${name} – ${i + 1}. rész`, svg: wrapSVG(x1 - x0, y1 - y0, body), texts, x: o.x + x0 - ox, y: o.y + y0 - oy, w: x1 - x0, h: y1 - y0, rot: 0, opacity});
+          pieces.push({key: `${o.id}#${i}`, name: `${name} – ${i + 1}. rész`, svg: wrapSVG(x1 - x0, y1 - y0, body), texts, links: linksIn(html, x0, y0), x: o.x + x0 - ox, y: o.y + y0 - oy, w: x1 - x0, h: y1 - y0, rot: 0, opacity});
           return;
         }
         const pr = p.getBoundingClientRect(), y0 = Math.max(0, pr.top - oy - 6), y1 = Math.min(o.h, pr.bottom - oy + 6);
         const [body, texts] = withTexts(() => textBody([p], txt, ox, oy + y0));
-        pieces.push({key: `${o.id}#${i}`, name: `${name} – ${i + 1}. bekezdés`, svg: wrapSVG(o.w, y1 - y0, body), texts, x: o.x, y: o.y + y0, w: o.w, h: y1 - y0, rot: 0, opacity});
+        pieces.push({key: `${o.id}#${i}`, name: `${name} – ${i + 1}. bekezdés`, svg: wrapSVG(o.w, y1 - y0, body), texts, links: linksIn([p], ox, oy + y0), x: o.x, y: o.y + y0, w: o.w, h: y1 - y0, rot: 0, opacity});
       });
     } else {
       const pad = o.type === 'table' ? 4 : 0;            // table borders reach half a line width outside the box
       const [body, texts] = withTexts(() => textBody([txt], txt, ox - pad, oy - pad));
-      pieces.push({key, name, svg: wrapSVG(o.w + 2 * pad, o.h + 2 * pad, body), texts, x: o.x - pad, y: o.y - pad, w: o.w + 2 * pad, h: o.h + 2 * pad, rot: o.rot || 0, opacity});
+      pieces.push({key, name, svg: wrapSVG(o.w + 2 * pad, o.h + 2 * pad, body), texts, links: linksIn([txt], ox - pad, oy - pad), x: o.x - pad, y: o.y - pad, w: o.w + 2 * pad, h: o.h + 2 * pad, rot: o.rot || 0, opacity});
     }
   };
   for (const child of clip.children) visit(child, false);
   return pieces;
 }
 
+/* what the last export could not draw perfectly: [{slide (1-based), broken, pending}] (see exportIssues) */
+let ISSUES = [];
+/** Slides of the last export with formulas that have a TeX error (exported as red TeX code) or were not ready in time. */
+export const exportIssues = () => ISSUES;
 /** Render every slide off-screen and collect its pieces. */
 async function collect(doc, renderSlide, layoutOf, onProgress, only = null) {
+  ISSUES = [];
   await prepareFonts(doc);
   const host = document.createElement('div');
   Object.assign(host.style, {position: 'fixed', left: '-20000px', top: '0', width: W + 'px', height: H + 'px', overflow: 'hidden'});
@@ -222,6 +247,8 @@ async function collect(doc, renderSlide, layoutOf, onProgress, only = null) {
       await document.fonts.ready;
       await new Promise(r => requestAnimationFrame(() => r()));
       layoutStaticTabs(el);                                                      // tab widths (after fonts and formulas)
+      const broken = el.querySelectorAll('.math .merr').length, pending = el.querySelectorAll('.math .mpending:not(.merr)').length;
+      if (broken || pending) ISSUES.push({slide: si + 1, broken, pending});
       const L = layoutOf(s), bgSrc = L.ownBg ? L : doc.master;
       out.push({s, pieces: slidePieces(s, el, model), bg: bgSrc.bgColor || '#ffffff'});
     }
@@ -240,10 +267,11 @@ function videoXML(p, spid, rImg, rVid, rMed) {
     + `<p:blipFill><a:blip r:embed="${rImg}">${p.opacity != null ? `<a:alphaModFix amt="${Math.round(p.opacity * 100000)}"/>` : ''}</a:blip>${p.crop ? `<a:srcRect l="${Math.round((p.crop.l || 0) * 100000)}" t="${Math.round((p.crop.t || 0) * 100000)}" r="${Math.round((p.crop.r || 0) * 100000)}" b="${Math.round((p.crop.b || 0) * 100000)}"/>` : ''}<a:stretch><a:fillRect/></a:stretch></p:blipFill>`
     + `<p:spPr><a:xfrm${rot}><a:off x="${e(p.x)}" y="${e(p.y)}"/><a:ext cx="${e(p.w)}" cy="${e(p.h)}"/></a:xfrm>${geomXML(p)}</p:spPr></p:pic>`;
 }
-function picXML(p, spid, rImg, rSvg) {
+function picXML(p, spid, rImg, rSvg, rLink) {
   const ext = rSvg ? `<a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="${rSvg}"/></a:ext></a:extLst>` : '';
   const rot = p.rot ? ` rot="${Math.round(p.rot * 60000)}"` : '';
-  return `<p:pic><p:nvPicPr><p:cNvPr id="${spid}" name="${xesc(p.name)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
+  const link = rLink ? `<a:hlinkClick r:id="${rLink}"/>` : '';
+  return `<p:pic><p:nvPicPr><p:cNvPr id="${spid}" name="${xesc(p.name)}"${link ? `>${link}</p:cNvPr>` : '/>'}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
     + `<p:blipFill><a:blip r:embed="${rImg}">${p.opacity != null ? `<a:alphaModFix amt="${Math.round(p.opacity * 100000)}"/>` : ''}${ext}</a:blip>${p.crop ? `<a:srcRect l="${Math.round((p.crop.l || 0) * 100000)}" t="${Math.round((p.crop.t || 0) * 100000)}" r="${Math.round((p.crop.r || 0) * 100000)}" b="${Math.round((p.crop.b || 0) * 100000)}"/>` : ''}<a:stretch><a:fillRect/></a:stretch></p:blipFill>`
     + `<p:spPr><a:xfrm${rot}><a:off x="${e(p.x)}" y="${e(p.y)}"/><a:ext cx="${e(p.w)}" cy="${e(p.h)}"/></a:xfrm>${geomXML(p)}</p:spPr></p:pic>`;
 }
@@ -371,7 +399,10 @@ export async function buildPptx(doc, renderSlide, layoutOf, onProgress) {
         }
         rImg = rel(f);
       }
-      spidOf[p.key] = ++spid; tree += picXML(p, spid, rImg, rSvg);
+      // a picture with links in it: a click on it in PowerPoint's slideshow opens the first one (text is a picture there)
+      let rLink = null;
+      if (p.links?.length) { rLink = 'rId' + ++rid; rels += `<Relationship Id="${rLink}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xesc(p.links[0].url)}" TargetMode="External"/>`; }
+      spidOf[p.key] = ++spid; tree += picXML(p, spid, rImg, rSvg, rLink);
     }
     // videos: "on click" = the next click plays it (before the animations), "automatically" = right after the slide appears
     const plays = videos.map((p, i) => ({key: p.key, id: 'v' + i, effect: 'play', trigger: p.start === 'auto' ? (i === 0 ? 'after' : 'with') : 'click',
@@ -442,11 +473,15 @@ export async function buildPdf(doc, renderSlide, layoutOf, mode, onProgress) {
   const textLayer = (pieces, st) => {
     pdf.setFont('mptext', 'normal');
     for (const p of pieces) {
-      if (st.vis[p.key] === false || !p.texts || p.rot || st.grow[p.key]) continue;      // rotated / enlarged pieces: picture only
+      if (st.vis[p.key] === false || !p.texts || st.grow[p.key]) continue;      // enlarged pieces: picture only
+      // a rotated piece: its words turn with it, around the piece's centre (as PowerPoint and the slide draw it)
+      const a = (p.rot || 0) * Math.PI / 180, cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+      const at = (x, y) => a ? [cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)] : [x, y];
       for (const t of p.texts) {
         pdf.setFontSize(t.size * 0.75);
         const tw = pdf.getTextWidth(t.t); if (!(tw > 0) || !(t.w > 0)) continue;
-        pdf.text(t.t, (p.x + t.x) * 0.75, (p.y + t.y) * 0.75, {renderingMode: 'invisible', horizontalScale: Math.max(0.1, Math.min(10, t.w * 0.75 / tw))});
+        const [x, y] = at(p.x + t.x, p.y + t.y);
+        pdf.text(t.t, x * 0.75, y * 0.75, {renderingMode: 'invisible', horizontalScale: Math.max(0.1, Math.min(10, t.w * 0.75 / tw)), ...(a ? {angle: -p.rot} : {})});
       }
     }
   };
@@ -460,6 +495,10 @@ export async function buildPdf(doc, renderSlide, layoutOf, mode, onProgress) {
       holder.innerHTML = pageSVG(pieces, bg, st); document.body.appendChild(holder);
       try { await pdf.svg(holder.firstChild, {x: 0, y: 0, width: PW, height: PH}); } finally { holder.remove(); }
       if (hidden) { try { textLayer(pieces, st); } catch (e) { /* this page stays without the text layer */ } }
+      // links stay clickable (not in rotated or enlarged pieces)
+      for (const p of pieces) if (p.links && st.vis[p.key] !== false && !p.rot && !st.grow[p.key]) for (const l of p.links) {
+        try { pdf.link((p.x + l.x) * 0.75, (p.y + l.y) * 0.75, l.w * 0.75, l.h * 0.75, {url: l.url}); } catch (e) { /* the link is left out */ }
+      }
     }
   }
   return pdf.output('blob');

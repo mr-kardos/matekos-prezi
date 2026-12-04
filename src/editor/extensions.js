@@ -110,7 +110,9 @@ export const KvOrderedList = OrderedList.extend({
       // list's symbol stands where the outer text starts – so the gaps are equal on every level
       gap: { default: null, parseHTML: el => numOrNull(el.getAttribute('data-gap')), renderHTML: a => a.gap ? { 'data-gap': a.gap, style: `--gap:${a.gap}cm` } : {} },
       numStyle: { default: null, parseHTML: el => el.getAttribute('data-num') || null, renderHTML: a => a.numStyle ? { 'data-num': a.numStyle } : {} },
-      cont: { default: false, parseHTML: el => el.getAttribute('data-cont') === '1', renderHTML: a => a.cont ? { 'data-cont': '1' } : {} }
+      cont: { default: false, parseHTML: el => el.getAttribute('data-cont') === '1', renderHTML: a => a.cont ? { 'data-cont': '1' } : {} },
+      // numbering started again here ("Számozás újrakezdése"): never joined to the list before it (as in Matekos Doksi)
+      restart: { default: false, parseHTML: el => el.getAttribute('data-restart') === '1', renderHTML: a => a.restart ? { 'data-restart': '1' } : {} }
     };
   }
 });
@@ -341,7 +343,19 @@ function mathLook(n, editor) {
   const bw = box?.style?.fontWeight;
   return {font, bold: isBold(n) || bw === 'bold' || +bw >= 600};
 }
-const DOLLAR_RE = /(\\?)\$\$([^$]+?)\$\$|(\\?)\$([^$\s](?:[^$]*?[^$\s\\])?)\$|\\\((.+?)\\\)|\\\[(.+?)\\\]/g;
+const TEX_ENVS = 'align|alignat|aligned|flalign|eqnarray|gather|gathered|multline|equation|split|cases|array|matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|smallmatrix';
+const DOLLAR_RE = new RegExp(String.raw`(\\?)\$\$([^$]+?)\$\$|(\\?)\$([^$\s](?:[^$]*?[^$\s\\])?)\$|\\\((.+?)\\\)|\\\[(.+?)\\\]|\\begin\{((?:${TEX_ENVS})\*?)\}([\s\S]+?)\\end\{\7\}`, 'g');
+/** A pasted LaTeX environment -> the TeX of one formula: numbered document environments (align, gather, equation…)
+ *  become their in-formula forms (aligned, gathered), without numbers and labels; the others stay as they are. */
+export function envToTeX(env, body) {
+  const b = body.replace(/\\(label|tag)\{[^{}]*\}|\\(nonumber|notag)\b/g, '').trim(), name = env.replace(/\*$/, '');
+  if (/^(align|alignat|flalign|eqnarray)$/.test(name)) return `\\begin{aligned}${name === 'alignat' ? b.replace(/^\{\d+\}/, '') : b}\\end{aligned}`;
+  if (/^(gather|multline)$/.test(name)) return `\\begin{gathered}${b}\\end{gathered}`;
+  if (name === 'equation') return b;
+  if (name === 'split') return `\\begin{aligned}${b}\\end{aligned}`;
+  return `\\begin{${env}}${body}\\end{${env}}`;
+}
+
 
 function cellPosAround(doc, pos) {
   const $p = doc.resolve(pos);
@@ -366,7 +380,10 @@ export const MathNode = Node.create({
   },
   parseHTML() { return [{ tag: 'span[data-tex]' }]; },
   renderHTML({ node }) {
-    return ['span', { class: 'math' + (node.attrs.display ? ' disp' : '') + (node.attrs.wrap ? ' wrap' : ''), 'data-tex': node.attrs.tex, 'data-display': node.attrs.display ? '1' : '0', ...(node.attrs.wrap ? { 'data-wrap': '1' } : {}) }];
+    // the TeX as text inside, so a formula copied into Word, Google Docs, an e-mail… arrives as its TeX instead of
+    // disappearing (pasted back here, the span is read by its attributes only; drawn slides empty it first)
+    const t = node.attrs.tex, d = node.attrs.display ? '$$' : '$';
+    return ['span', { class: 'math' + (node.attrs.display ? ' disp' : '') + (node.attrs.wrap ? ' wrap' : ''), 'data-tex': t, 'data-display': node.attrs.display ? '1' : '0', ...(node.attrs.wrap ? { 'data-wrap': '1' } : {}) }, d + t + d];
   },
   renderText({ node }) { return node.attrs.display ? `$$${node.attrs.tex}$$` : `$${node.attrs.tex}$`; },
   addNodeView() {
@@ -484,8 +501,8 @@ export const MathNode = Node.create({
           DOLLAR_RE.lastIndex = 0; let m;
           while ((m = DOLLAR_RE.exec(n.text))) {
             if (m[1] === '\\' || m[3] === '\\') continue;                 // \$ stays a dollar sign
-            const display = m[2] !== undefined || m[6] !== undefined;
-            const tex = (m[2] ?? m[4] ?? m[5] ?? m[6] ?? '').trim();
+            const display = m[2] !== undefined || m[6] !== undefined || m[7] !== undefined;
+            const tex = (m[7] !== undefined ? envToTeX(m[7], m[8]) : (m[2] ?? m[4] ?? m[5] ?? m[6] ?? '')).trim();
             if (tex) hits.push({ from: pos + m.index, to: pos + m.index + m[0].length, tex, display, marks: n.marks });
           }
         });
@@ -509,7 +526,8 @@ export const MathNode = Node.create({
             display = false; start = from - (m[1].length + 1);
           }
           const tex = display ? m[1].trim() : m[1];
-          const tr = view.state.tr.replaceWith(start, to, type.create({ tex, display, wrap: true }));
+          // the formula takes the formatting of the text it is typed in (colour, bold, size…), as in Matekos Doksi
+          const tr = view.state.tr.replaceWith(start, to, type.create({ tex, display, wrap: true }, null, view.state.storedMarks || $from.marks()));
           tr.setSelection(TextSelection.create(tr.doc, start + 1));
           view.dispatch(tr.scrollIntoView());
           return true;
@@ -846,7 +864,7 @@ function rebuild(items, schema) {
 }
 /** Change the level of the selected list items by delta (+1 / -1). Returns false when not in a list. */
 export function changeListLevel(view, delta) {
-  const st = view.state, { $from, $to, from, to } = st.selection;
+  const st = view.state, { $from, from, to } = st.selection;
   let d = 1; while (d <= $from.depth && !isList($from.node(d))) d++;
   if (d > $from.depth) return false;
   const outer = $from.node(d), outerPos = $from.before(d);
@@ -960,7 +978,7 @@ export const ListJoin = Extension.create({
             if (prev && /^(orderedList|bulletList)$/.test(c.type.name) && prev.type === c.type) {
               const a = prev.attrs, b = c.attrs;
               const same = c.type.name === 'orderedList'
-                ? (a.numStyle || null) === (b.numStyle || null) && (b.start == null || b.start === 1) && !b.cont
+                ? (a.numStyle || null) === (b.numStyle || null) && (b.start == null || b.start === 1) && !b.cont && !b.restart
                 : (a.bulletChar || '') === (b.bulletChar || '') && (a.bulletImage || '') === (b.bulletImage || '');
               if (same) joins.push(cp);
             }

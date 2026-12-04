@@ -3,25 +3,26 @@ import './prezi.css';
 import JSZip from 'jszip';
 import { NodeSelection } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
-import { startMathJax, renderInto, mathReady, activeMathFont } from '../math.js';
+import { startMathJax, renderInto, mathReady, activeMathFont, mathStyleOf, mathFailed } from '../math.js';
 import { FONT_SETS, DEFAULT_FONT, applyTextFont, loadTextFamily, allFamilies, familyLabel, familyCSS, familyFromCSS, registerAllFamilies, fontSet } from './fontsets.js';
 import { openMathEditor, isMathEditorOpen, applyMathEditor } from '../mathEditor.js';
 import { tableContext, changeListLevel } from '../editor/extensions.js';
 import { svg as svgIcon } from '../icons.js';
-import { saveTemplateFile, updateTemplateFile, openTemplateFile, templateFilePath, renameCurrentFile, currentFileExists, pickFile, isTauri, savePresentation, saveExport, openPresentation, openPathFile, watchOpenedFiles, setCurrentPath, getCurrentPath, getCurrentHandle, setCurrentHandle, currentFileName, autosave, loadAutosave, recoverableDrafts, takeDraft, dropDraft, shelveDraft, recentFiles, forgetRecent } from '../files.js';
+import { saveTemplateFile, updateTemplateFile, openTemplateFile, templateFilePath, renameCurrentFile, currentFileExists, changedElsewhere, pickFile, isTauri, savePresentation, saveExport, openPresentation, openPathFile, watchOpenedFiles, setCurrentPath, getCurrentPath, getCurrentHandle, setCurrentHandle, currentFileName, autosave, loadAutosave, recoverableDrafts, takeDraft, dropDraft, shelveDraft, recentFiles, forgetRecent } from '../files.js';
 import { Anim } from './anim.js';
 import { splitSlide, mergeRun, findRuns, clicksOf } from './steps.js';
 import { partCount, markDoc, partPieces, partEls, setPartVis, refreshParts, deepPieces } from './parts.js';
 import { W, H, uid, clone, emptyDoc, textDoc, tableDoc, T, M, isEmptyText, blockCount, makeBackground, phName, ph, TITLE_PROMPT,
-  defaultMaster, defaultTemplates, newSlide as makeSlide, syncPlaceholders as syncPh, migrate,
+  newSlide as makeSlide, syncPlaceholders as syncPh, migrate,
   flatObjects, findObject, parentGroup, bounds, fitGroup, moveObject, scaleFrom } from './model.js';
-import { renderStatic, pieceEls, mountEditor, setTextHooks, mathPending } from './textview.js';
+import { renderStatic, pieceEls, mountEditor, setTextHooks, mathPending, docReadable, UNREADABLE_MSG } from './textview.js';
 import { drawMarks, setCellFilter } from '../marks.js';
 import { checkForUpdate, openLink, APP_VERSION } from '../updates.js';
 import { loadSpell, wordOk, spellReady, suggestions, addToDictionary, ignoreWord, WORD } from '../spell.js';
-import { buildPptx, buildPdf, slideCanvas, setMediaLookup } from './export.js';
+import { buildPptx, buildPdf, slideCanvas, setMediaLookup, exportIssues } from './export.js';
 import { PRESETS, PRESET_ORDER, presetFile } from './presets.js';
 import { MATEKOS_BULLET } from './bullets.js';
+import { cleanDoc, cleanMedia } from './sanitize.js';
 
 const $ = s => document.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -50,6 +51,11 @@ let multiRun = false;               // true while a formatting step runs on seve
 const isText = o => o?.type === 'text', isShape = o => o?.type === 'shape', isTable = o => o?.type === 'table';
 const isTextLike = o => isText(o) || isTable(o);
 const kindOf = o => isTable(o) ? 'table' : 'text';
+/** Store a picture / video (data URL) and return its key – the same picture inserted again is stored only once. */
+function storeMedia(url, prefix) {
+  for (const [k, v] of Object.entries(media)) if (v.length === url.length && v === url) return k;
+  const key = prefix + uid(); media[key] = url; return key;
+}
 const layoutOf = s => doc.templates[s.template] ?? Object.values(doc.templates)[0];
 const newSlide = t => makeSlide(doc, t);
 const syncPlaceholders = s => syncPh(doc, s);

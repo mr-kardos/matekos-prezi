@@ -136,6 +136,11 @@ function showPrev() {
   if (sh.step > 0) loadShowSlide(sh.i, sh.step - 1, false);
   else if (sh.i > 0) { const g = Anim.groups(Anim.expand(doc.slides[sh.i - 1]).filter(a => !a.pre)); loadShowSlide(sh.i - 1, g.length - (g[0]?.auto ? 1 : 0), false); }
 }
-show.addEventListener('click', () => sh && showNext());
+show.addEventListener('click', e => {
+  if (!sh) return;
+  const a = e.target instanceof Element && e.target.closest('a[href]');
+  if (a) { e.preventDefault(); openLink(a.getAttribute('href')); return; }       // only web and e-mail addresses (openLink)
+  showNext();
+});
 addEventListener('resize', () => { fitStage(); if (sh) showScale(sh.el); closePops(); });
 

@@ -1,4 +1,4 @@
-# Matekos Prezi 1.5.9
+# Matekos Prezi 1.6.0
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -172,6 +172,38 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
 * 1.5.9: the animation numbers on the canvas: one number for every click an object has effects at (pieces that
   appear together: one number), following numbers as one range; a file with effects older versions do not know
   says which version it needs (`minVersion`), and an older version warns when opening it.
+* 1.6.0:
+  * safety: a presentation or template file from someone else is checked before use (colours, ids, numbers and
+    media names that would end up in the page as markup are dropped – `src/prezi/sanitize.js`); content security
+    policy; the desktop app may read and write only the files the user chose (persisted scope); saving is atomic in
+    Rust (temporary file, flushed, renamed – never an unsafe fallback), warns when another window or program changed
+    the file since, and keeps edits made during the save dialog unsaved; "quit without saving" really discards (the
+    next start reopens the file as it is on the disk); a file from a newer version asks before opening, keeps its
+    `minVersion`, and text this version does not know is shown with a notice, never edited and saved unchanged; one
+    missing picture no longer blocks the whole file; autosave failures stay visible; dialogs start on the safe button
+    (Enter presses the focused one), queue and keep Tab inside; errors in Hungarian; longer messages stay longer;
+  * formulas as in Matekos Doksi: Hungarian TeX error messages (red TeX on the slide, the reason in its tooltip and
+    under the formula editor's preview; the export asks before saving broken or unfinished formulas, and draws a
+    broken one as red TeX instead of leaving it out), primes and degrees, brackets that grow with their content
+    (`src/texfix.js` – the formula parts of animations are never cut inside such a pair), integral limits above and
+    below, upright Greek and STIX Two Greek with Bonum, bold inside environments; the formula editor's "Többsoros"
+    tab, Shift+Enter for a new row, preview in the formula's real font and weight; `$…$` takes the formatting it is
+    typed in;
+  * paste: Word equations, MathType objects from Word (clipboard RTF, also on the Mac), MathML of web pages,
+    `\begin{align}…` and other environments, super- and subscripts; Word / Excel / OneNote text pasted into an open
+    text box stays in that box; a formula copied out of the app carries its `$TeX$` (Word, e-mail…);
+  * PowerPoint import: equations of PowerPoint's own equation editor become formulas, merged table cells, links, slide
+    number and date fields; export: links (PDF link areas; in PowerPoint the picture opens its first link), characters
+    the text font lacks are drawn from STIX Two / DejaVu, the PDF text layer of rotated boxes; links open in the
+    slideshow;
+  * editing: "Számozás újrakezdése" works; Ctrl+Z inside a text box goes on past the box's own steps; typing while a
+    box is selected goes into the box; Lektor mód reports text boxes that grew over each other; Ctrl/⌘ + ↑ / ↓ moves
+    the current slide; Esc closes popups and menus (arrow keys move in them); help and shortcuts (F1, Ctrl+/, Fájl
+    menu); Ctrl+N; Ctrl+Shift+H superscript (⌘+H hides the app on a Mac); zoom on a Hungarian keyboard; one name for
+    each thing (elrendezés, kettőzés, lejátszás, Sorrend); deleting a comment with replies asks first;
+  * development: `npm run lint`, `npm run test:app` (the whole app in a headless Chrome, older presentations opened
+    and saved without loss – also your own with `MPREZI_COMPAT`), the **Tests** workflow on every push, the installer
+    build only after lint and tests, `npm run set-version`, `.gitignore`, no known vulnerable dependency.
 
 ## Export
 

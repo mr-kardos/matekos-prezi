@@ -64,7 +64,7 @@ export function drawMarks(layer, editorDom, stackEl, scale, styles = null, famLa
     let x, y;
     // a formula at the end of the paragraph: the sign goes after it (its picture is not part of the text rects)
     let lastKid = b.lastChild;
-    while (lastKid && ((lastKid.nodeType === 3 && !lastKid.data.length) || (lastKid.nodeType === 1 && (lastKid.matches('br.ProseMirror-trailingBreak, img.ProseMirror-separator, .math-caret') || (lastKid.matches('br') && false))))) lastKid = lastKid.previousSibling;
+    while (lastKid && ((lastKid.nodeType === 3 && !lastKid.data.length) || (lastKid.nodeType === 1 && (lastKid.matches('br.ProseMirror-trailingBreak, img.ProseMirror-separator, .math-caret'))))) lastKid = lastKid.previousSibling;
     const mathEnd = lastKid && lastKid.nodeType === 1 && (lastKid.matches('.math') ? lastKid : null);
     const msvg = mathEnd ? [...mathEnd.querySelectorAll('svg')].pop() : null;
     if (msvg) { const q = msvg.getBoundingClientRect(); x = X(q.right) + 1; y = Y(q.top + q.height / 2); }

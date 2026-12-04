@@ -6,21 +6,12 @@
 //   pieces: [i, …]  the animation drives only these pieces of a text box revealed in parts (paragraphs, formula parts);
 //   pre: true       the animation is applied before the slide is shown (a piece already gone, an object already grown).
 import { Anim } from './anim.js';
-import { flatBlocks, blockPieceCounts, firstBlocks, deepParagraphs } from './parts.js';
+import { blockPieceCounts, firstBlocks, deepParagraphs } from './parts.js';
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const keyPart = k => { const i = k.indexOf('#'); return i < 0 ? null : +k.slice(i + 1); };
 const keyObj = k => { const i = k.indexOf('#'); return i < 0 ? k : k.slice(0, i); };
 
-/** The objects (top level) whose pieces a key may be: the key of a group's child is the child's id. */
-function ownerOf(slide, key) {
-  const id = keyObj(key);
-  for (const o of slide.objects) {
-    if (o.id === id) return o;
-    if (o.type === 'group' && JSON.stringify(o.children).includes(`"id":"${id}"`)) return o;
-  }
-  return null;
-}
 
 /* ---------- the state of a slide ---------- */
 /** Every key of the slide (pieces of split text boxes, children of groups). */

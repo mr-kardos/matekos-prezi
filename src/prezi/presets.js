@@ -2,7 +2,7 @@
 // Elearning and Maraton come from src/presets/<key>.mprezi (the final designs). Elmélet is not finished yet:
 // it is shown locked. A file dropped into src/presets/<key>.mprezi overrides the built-in definition below
 // (its master, slide types, text styles and font set are used).
-import { uid, ph, textDoc, T, TITLE_PROMPT } from './model.js';
+import { uid, ph, textDoc, TITLE_PROMPT } from './model.js';
 
 const L = (name, objects, extra = {}) => ({name, ownBg: false, background: null, bgColor: '#ffffff', showMaster: true, objects, ...extra});
 const rect = (x, y, w, h, fill, extra = {}) => ({id: uid(), name: 'Díszítés', type: 'shape', shape: 'rect', x, y, w, h, rot: 0, fill, stroke: null, strokeWidth: 0, radius: 0, locked: true, ...extra});

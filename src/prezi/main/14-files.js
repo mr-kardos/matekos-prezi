@@ -16,24 +16,54 @@ async function packMprezi() {
   }
   // effects that older versions do not know (every paragraph a piece, only some pieces, applied before the slide):
   // the file says which version it needs, so a newer file is not shown wrongly without a word
-  const needs = doc.slides.some(sl => sl.anims.some(x => x.byParagraph === 'deep' || Array.isArray(x.pieces) || x.pre)) ? '1.5.8' : null;
+  // a file that already needed a newer version keeps saying so (this version may not know everything in it)
+  let needs = doc.slides.some(sl => sl.anims.some(x => x.byParagraph === 'deep' || Array.isArray(x.pieces) || x.pre)) ? '1.5.8' : null;
+  if (doc.minVersion && (!needs || versionNewer(doc.minVersion, needs))) needs = doc.minVersion;
   const {minVersion: _old, ...plain} = doc;
   z.file('manifest.json', JSON.stringify({...plain, app: 'matekos-prezi', ...(needs ? {minVersion: needs} : {}), media: files}, null, 1));
   return z.generateAsync({type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE'});
 }
-async function unpackMprezi(buf) {
-  const z = await JSZip.loadAsync(buf), m = JSON.parse(await z.file('manifest.json').async('string'));
-  if (m.format !== 'mprezi') throw new Error('nem Matekos Prezi bemutató');
-  const md = {};
-  for (const [k, name] of Object.entries(m.media ?? {})) {
-    const ext = name.split('.').pop(), mime = Object.keys(EXT).find(x => EXT[x] === ext) ?? 'application/octet-stream';
-    md[k] = `data:${mime};base64,` + await z.file(name).async('base64');
+/** Is version x (e.g. "1.5.10") newer than y? */
+function versionNewer(x, y) {
+  const a = String(x).split('.').map(Number), b = String(y).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return false;
+}
+/** The pictures and videos of a .mprezi / .mpsab zip. A missing or unreadable one is left out (and counted), so one
+ *  damaged picture never keeps the whole presentation from opening. */
+async function unpackMedia(z, list) {
+  const md = {}; let missing = 0;
+  for (const [k, name] of Object.entries(list && typeof list === 'object' ? list : {})) {
+    const ext = String(name).split('.').pop(), mime = Object.keys(EXT).find(x => EXT[x] === ext) ?? 'application/octet-stream';
+    const f = typeof name === 'string' ? z.file(name) : null;
+    try { if (f) { md[k] = `data:${mime};base64,` + await f.async('base64'); continue; } } catch (e) { /* counted below */ }
+    missing++;
   }
+  return {md: cleanMedia(md), missing};
+}
+/** A short Hungarian note about what had to be left out of an opened file (empty when nothing). */
+function damageNote(missing, cleaned) {
+  const p = [];
+  if (missing) p.push(`${missing} kép vagy videó hiányzik a fájlból vagy nem olvasható – a helyükön üres keret van`);
+  if (cleaned) p.push(`${cleaned} hibás vagy gyanús beállítást kihagytam (pl. érvénytelen színt)`);
+  return p.join('; ');
+}
+async function unpackMprezi(buf) {
+  let z, m;
+  try { z = await JSZip.loadAsync(buf); } catch (e) { throw new Error('a fájl sérült, vagy nem Matekos Prezi bemutató'); }
+  const mf = z.file('manifest.json');
+  if (!mf) throw new Error('nem Matekos Prezi bemutató (hiányzik a tartalomjegyzéke)');
+  try { m = JSON.parse(await mf.async('string')); } catch (e) { throw new Error('a bemutató tartalomjegyzéke sérült'); }
+  if (!m || m.format !== 'mprezi') throw new Error('nem Matekos Prezi bemutató');
+  if (!Array.isArray(m.slides) || !m.templates || typeof m.templates !== 'object') throw new Error('a bemutató tartalomjegyzéke hiányos');
+  const {md, missing} = await unpackMedia(z, m.media);
   delete m.media; delete m.app;
-  const need = m.minVersion; delete m.minVersion;
-  const newer = (x, y) => { const a = String(x).split('.').map(Number), b = String(y).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return false; };
-  if (need && newer(need, APP_VERSION)) setTimeout(() => toast(`Ez a bemutató a Matekos Prezi ${need} vagy újabb verzióját igényli – ebben a verzióban egyes animációk nem jól játszódnak le.`), 600);
-  return {doc: migrate(m), media: md};
+  const report = {n: 0};
+  try { cleanDoc(migrate(m), report); } catch (e) { throw new Error('a bemutató tartalomjegyzéke sérült'); }
+  const note = damageNote(missing, report.n);
+  if (note) setTimeout(() => toast('Figyelem: ' + note + '.', 9000), 700);
+  if (m.minVersion != null && !/^\d+(\.\d+){0,2}$/.test(String(m.minVersion))) delete m.minVersion;
+  return {doc: m, media: md, newer: m.minVersion && versionNewer(m.minVersion, APP_VERSION) ? m.minVersion : null};
 }
 /** The title box always shows the presentation's file name (after Save as, opening, renaming). */
 function titleFromFile() {
@@ -48,12 +78,22 @@ async function renameFromTitle(v) {
     const n = await renameCurrentFile(t);
     if (n) { doc.title = n.replace(/\.mprezi$/i, ''); $('#docTitle').value = doc.title; toast('Átnevezve: ' + n); saveSoon(); }
     else { doc.title = t; saveSoon(); }
-  } catch (e) { toast('Az átnevezés nem sikerült: ' + (e?.message || e)); titleFromFile(); }
+  } catch (e) { toast('Az átnevezés nem sikerült: ' + errText(e)); titleFromFile(); }
 }
+let saving = false;
 async function doSave(saveAs) {
   if (editing) exitEdit(); closePops();
-  try { const msg = await savePresentation(await packMprezi(), doc.title, saveAs); if (msg === 'Mentve') { titleFromFile(); dirty = false; saveSoon(); setStatus(); } else { setStatus(msg); toast(msg); setTimeout(() => setStatus(), 2500); } }
-  catch (e) { setStatus('A mentés nem sikerült: ' + (e?.message || e)); }
+  if (saving) return; saving = true;
+  try {
+    // another window or program changed the file since it was opened / saved here: ask before overwriting it
+    if (!saveAs && await changedElsewhere() && !await confirmBox(`A(z) „${currentFileName()}” fájlt a megnyitása óta egy másik ablak vagy program módosította. Felülírod a mostani változattal? (A „Mentés másként” paranccsal külön fájlba is mentheted.)`, 'Felülírás')) return;
+    const saved = JSON.stringify(doc), msg = await savePresentation(await packMprezi(), doc.title, saveAs);
+    if (msg === 'Mentve') { const later = JSON.stringify(doc) !== saved; titleFromFile(); dirty = later; saveSoon(); setStatus(); }     // edits made during the save dialog stay unsaved
+    else { setStatus(msg); toast(msg); setTimeout(() => setStatus(), 2500); }
+  } catch (e) {
+    const m = 'A mentés nem sikerült: ' + errText(e) + '. A korábban mentett fájl nem változott.';
+    setStatus('A mentés nem sikerült'); alertBox(m);
+  } finally { saving = false; }
 }
 function loadDocument(d, m, name, path, handle, asDirty) {
   setCurrentHandle(handle ?? null);
@@ -66,8 +106,11 @@ function loadDocument(d, m, name, path, handle, asDirty) {
 async function openResult(r) {
   if (!r) return;
   sessionOpen = true; showHome(false);
-  try { const {doc: d, media: m} = await unpackMprezi(r.data); loadDocument(d, m, r.name, r.path, r.handle); saveSoon(); toast('Megnyitva: ' + r.name); setStatus('Megnyitva: ' + r.name); }
-  catch (e) { toast('A fájl nem nyitható meg: ' + (e?.message || e)); }
+  try {
+    const {doc: d, media: m, newer} = await unpackMprezi(r.data);
+    if (newer && !await confirmBox(`Ez a bemutató a Matekos Prezi ${newer} vagy újabb verziójával készült, ez a program pedig a ${APP_VERSION}-s. Egyes részei (animációk, szövegek) itt hiányozhatnak vagy hibásan jelenhetnek meg. Frissítsd a programot! Megnyitod így is?`, 'Megnyitás így is')) return;
+    loadDocument(d, m, r.name, r.path, r.handle); saveSoon(); toast('Megnyitva: ' + r.name); setStatus('Megnyitva: ' + r.name); }
+  catch (e) { toast('A fájl nem nyitható meg: ' + errText(e)); }
 }
 /** May this window's presentation be replaced by another one? Unsaved work made in this session asks first; a draft
  *  that only came back from the last session (and was not touched) is put aside as a recoverable draft instead. */
@@ -90,7 +133,13 @@ async function openRecent(path) {
   if (!await okToReplace('A nem mentett módosítások elvesznek. Megnyitsz egy másik bemutatót?', 'Megnyitás')) return;
   let r = null;
   try { r = await openPathFile(path); }
-  catch (e) { forgetRecent(path); renderHomeLists(); toast(`A(z) „${path.split(/[\\/]/).pop()}” fájl már nincs a korábbi helyén.`); return; }
+  catch (e) {
+    const n = path.split(/[\\/]/).pop(), why = errText(e);
+    // only a file that is really gone leaves the list (not one on a drive that is just not connected, or locked)
+    if (/nem található/.test(why)) { forgetRecent(path); renderHomeLists(); toast(`A(z) „${n}” fájl már nincs a korábbi helyén.`); }
+    else toast(`A(z) „${n}” nem nyitható meg: ${why}.`);
+    return;
+  }
   openResult(r);
 }
 /** Home screen: continue an unsaved presentation of a window that is no longer running. */
@@ -102,22 +151,32 @@ async function openDraft(id) {
   try {
     let path = v.path || null;
     if (path) { setCurrentPath(path); if (!await currentFileExists()) path = null; }
-    loadDocument(migrate(v.doc), v.media || {}, v.title || null, path, v.handle, true);
+    loadDocument(cleanDoc(migrate(v.doc)), cleanMedia(v.media), v.title || null, path, v.handle, true);
     if (path) titleFromFile();
     saveSoon(); toast(path ? 'Visszaállítva – a módosítások még nincsenek a fájlba mentve.' : 'Visszaállítva – még nincs fájlba mentve.');
-  } catch (e) { toast('A bemutató nem állítható vissza: ' + (e?.message || e)); }
+  } catch (e) { toast('A bemutató nem állítható vissza: ' + errText(e)); }
 }
 function busy(msg) { $('#busyMsg').textContent = msg || ''; $('#busy').hidden = !msg; }
 async function doExport(kind) {
   closePops(); if (editing) exitEdit();
   busy('Exportálás előkészítése…');
   try {
+    if (mathFailed()) throw new Error('a képletek megjelenítője nem indult el – indítsd újra a programot');
     await mathReady; await document.fonts.ready;
     const blob = kind === 'pptx' ? await buildPptx(doc, renderSlide, layoutOf, busy) : await buildPdf(doc, renderSlide, layoutOf, kind === 'pdfSteps' ? 'steps' : 'slides', busy);
     busy('');
+    // formulas with a TeX error (exported as red TeX code) or not ready in time: said before the file is saved
+    const iss = exportIssues();
+    if (iss.length) {
+      const br = iss.filter(x => x.broken), pd = iss.filter(x => x.pending), at = l => l.map(x => x.slide).join(', ');
+      const parts = [];
+      if (br.length) parts.push(`${br.reduce((a, x) => a + x.broken, 0)} hibás képlet van a bemutatóban (dia: ${at(br)}) – ezek a fájlban piros TeX-kódként jelennek meg`);
+      if (pd.length) parts.push(`${pd.reduce((a, x) => a + x.pending, 0)} képlet nem készült el időben (dia: ${at(pd)}) – ezek kimaradnak`);
+      if (!await confirmBox(parts.join('; ') + '. Elmented így is az exportot?', 'Mentés így is')) { setStatus(); return; }
+    }
     const msg = kind === 'pptx' ? await saveExport(blob, doc.title, 'pptx', 'PowerPoint-bemutató') : await saveExport(blob, (doc.title || 'bemutato') + (kind === 'pdfSteps' ? ' (lépésenként)' : ''), 'pdf', 'PDF');
     setStatus(msg); toast(msg);
-  } catch (e) { console.error(e); busy(''); toast('Az exportálás nem sikerült: ' + (e?.message || e)); }
+  } catch (e) { console.error(e); busy(''); toast('Az exportálás nem sikerült: ' + errText(e)); }
 }
 $('#bFile').onclick = e => showPop('popFile', e.currentTarget);
 $('#expPptx2').onclick = () => doExport('pptx');
@@ -206,11 +265,8 @@ async function measureMath(tex) {
   const r = (sp.querySelector('svg') || sp).getBoundingClientRect(); sp.remove();
   return {h: r.height / 100 || 1.2, w: r.width / 100 || 1};
 }
-function showReport(title, lines) {
-  const box = $('#cfm'); $('#cfmMsg').innerHTML = `<b>${esc(title)}</b>` + lines.map(l => `<br>${l}`).join('');
-  $('#cfmNo').hidden = true; $('#cfmYes').textContent = 'Rendben'; box.hidden = false; box.classList.add('report');
-  $('#cfmYes').onclick = () => { box.hidden = true; $('#cfmNo').hidden = false; box.classList.remove('report'); $('#cfmYes').onclick = null; };
-}
+/** A report (the lines are HTML built by the caller from escaped parts). */
+function showReport(title, lines) { return alertBox(`<b>${esc(title)}</b>` + lines.map(l => `<br>${l}`).join(''), true); }
 async function importPowerPoint(given) {
   if (editing) exitEdit();
   if (!given && !await okToReplace('Az importált fájl új bemutatóként nyílik meg; a mostani nem mentett módosításai elvesznek. Folytatod?', 'Importálás')) return;
@@ -235,21 +291,13 @@ async function importPowerPoint(given) {
     if (rep_.skipped.length) { const c = {}; for (const x of rep_.skipped) c[x.what] = (c[x.what] || 0) + 1; lines.push('Kihagyva / egyszerűsítve: ' + Object.entries(c).map(([w, n]) => `${w} ×${n}`).join(', ') + '.'); }
     lines.push('Az eredeti PowerPoint-fájl nem változott. Mentéskor új .mprezi fájl készül.');
     showReport('PowerPoint importálása kész', lines);
-  } catch (e) { console.error(e); busy(''); toast('Az importálás nem sikerült: ' + (e.message || e)); }
+  } catch (e) { console.error(e); busy(''); toast('Az importálás nem sikerült: ' + errText(e)); }
 }
 let editedNow = false;                 // changes made since the app started (a restored draft alone does not count)
 /** Unsaved changes when the window is closed: save / quit without saving / stay. */
 function quitBox() {
-  return new Promise(res => {
-    const box = $('#cfm'), extra = document.createElement('button');
-    extra.className = 'btn'; extra.textContent = 'Mentés és kilépés';
-    $('#cfmMsg').textContent = 'A bemutatóban nem mentett módosítások vannak. Kilépsz mentés nélkül?';
-    $('#cfmYes').textContent = 'Kilépés mentés nélkül'; $('#cfmNo').after(extra); box.hidden = false;
-    const done = v => { box.hidden = true; extra.remove(); removeEventListener('keydown', key, true); $('#cfmYes').onclick = $('#cfmNo').onclick = null; res(v); };
-    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('stay'); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done('save'); } };
-    addEventListener('keydown', key, true); extra.focus();
-    $('#cfmYes').onclick = () => done('quit'); $('#cfmNo').onclick = () => done('stay'); extra.onclick = () => done('save');
-  });
+  return dialogBox('A bemutatóban nem mentett módosítások vannak. Mentsem kilépés előtt?',
+    [{label: 'Mégse', value: 'stay'}, {label: 'Kilépés mentés nélkül', value: 'quit', cls: 'danger'}, {label: 'Mentés és kilépés', value: 'save', cls: 'primary'}], 'save', 'stay');
 }
 async function newPresentation() {
   if (!await okToReplace('Új bemutatót kezdesz. A mostani nem mentett módosításai elvesznek. Folytatod?', 'Új bemutató')) return false;
@@ -302,5 +350,30 @@ function applyTheme(t) {
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 $('#fTheme').onclick = () => { closePops(); applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
 $('#fHome').onclick = () => { closePops(); sessionOpen = true; if (editing) exitEdit(); clearTimeout(autoT); autosave(autoValue()); showHome(true); };
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2800); }
+/* a message at the bottom: long enough on screen to be read (longer messages stay longer, as in Matekos Doksi);
+   a click closes it */
+function toast(t, ms) {
+  const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('on'), ms || Math.min(10000, Math.max(3200, String(t).length * 65)));
+}
+$('#toast').addEventListener('click', () => { const el = $('#toast'); clearTimeout(el._t); el.classList.remove('on'); });
+/* the error messages of the system, the file plugin or the ZIP library (often English) -> short Hungarian ones */
+const ERR_HU = [
+  [/forbidden path|not allowed on the scope|permission denied|access is denied|os error 5\b|EACCES|EPERM/i, 'a programnak nincs hozzáférése ehhez a fájlhoz vagy mappához'],
+  [/no such file|cannot find the (file|path)|os error [23]\b|ENOENT|not found/i, 'a fájl nem található (lehet, hogy áthelyezték vagy törölték)'],
+  [/disk (is )?full|no space|os error (39|112)\b|ENOSPC|quota/i, 'megtelt a lemez'],
+  [/being used by another process|os error 32\b|EBUSY|locked/i, 'a fájlt egy másik program használja (zárd be ott)'],
+  [/read-only|os error 19\b|EROFS/i, 'a hely csak olvasható'],
+  [/end of data|corrupted zip|can't find end of central directory|is this a zip file|invalid signature/i, 'a fájl sérült, vagy nem a várt formátumú'],
+  [/unexpected token|json|unexpected end of/i, 'a fájl tartalma nem olvasható (sérült vagy más formátumú)'],
+  [/network|failed to fetch|timed? ?out/i, 'hálózati hiba'],
+  [/invalid string length|allocation failed|out of memory|array buffer allocation/i, 'a fájl túl nagy a programnak (túl sok vagy túl hosszú videó)']
+];
+function errText(e) {
+  const m = String(e && e.message || e || '').trim();
+  if (!m) return 'ismeretlen hiba';
+  if (!/[a-z]{3}/i.test(m) || /[áéíóöőúüű]/i.test(m)) return m;          // already Hungarian (our own messages)
+  const hit = ERR_HU.find(([re]) => re.test(m));
+  return hit ? hit[1] : m;
+}
 

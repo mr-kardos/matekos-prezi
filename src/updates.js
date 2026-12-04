@@ -24,6 +24,8 @@ export async function checkForUpdate(url = UPDATE_URL) {
   } catch (e) { return null; }
 }
 export async function openLink(url) {
+  // only web and e-mail addresses (a link in an imported or received file must never run anything)
+  if (!/^(https?:|mailto:)/i.test(String(url || '').trim())) return;
   try { if (window.__TAURI_INTERNALS__) { const {openUrl} = await import('@tauri-apps/plugin-opener'); await openUrl(url); return; } } catch (e) { /* fall back */ }
   window.open(url, '_blank', 'noopener');
 }

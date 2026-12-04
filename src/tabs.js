@@ -85,19 +85,6 @@ export function layoutTabs(root, scale = 1, originOf = null) {
         wrapTab(t, wrapStop, wrapSeg, x0, scale);
         continue;
       }
-      if (false) {
-        t.classList.add('wrapped');
-        t.innerHTML = '<br><span class="tab-sp"></span>';
-        const sp = t.lastChild, xs = (sp.getBoundingClientRect().left - x0) / scale;
-        // the text after the tab measured on its new line (with the spacer still empty, it all starts there)
-        const segNow = segWidthAt(t, sp, scale) || wrapSeg;
-        const ww = wrapStop.align === 'right' ? wrapStop.pos - xs - segNow : wrapStop.pos - xs - segNow / 2;
-        sp.style.width = Math.max(0, ww - 0.15) + 'px';
-        t.style.width = '';
-        t.dataset.stop = String(Math.round(wrapStop.pos / CM * 100) / 100);
-        if (wrapStop.leader) t.dataset.leader = wrapStop.leader; else delete t.dataset.leader;
-        continue;
-      }
       if (!stop) { endPos = nextDefault(x + 0.5); w = endPos - x; }
       t.dataset.stop = String(Math.round((stop ? stop.pos : endPos) / CM * 100) / 100);
       // a hair less than the exact width: rounding must never push the text over the margin

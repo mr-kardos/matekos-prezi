@@ -24,7 +24,7 @@
     </div>
     <div class="b1right">
       <button class="btn cmtbtn" id="bCmt" title="Megjegyzések (jobb oldali panel)" aria-label="Megjegyzések"><span class="ico" data-icon="comment"></span></button>
-      <button class="btn tplbtn" id="bTpl" title="Sablonszerkesztő: kész sablonok, mester és diatípusok"><span class="tpll">Sablon:</span> <b id="tplName">Sima</b></button>
+      <button class="btn tplbtn" id="bTpl" title="Sablonszerkesztő: kész sablonok, mester és elrendezések"><span class="tpll">Sablon:</span> <b id="tplName">Sima</b></button>
       <button class="btn" id="bPlay" title="Lejátszás az aktuális diától (F5)">Lejátszás</button>
 <button class="btn menubtn zoombtn" data-pop="popZoom" id="bZoom" title="Nagyítás"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg><span id="zoomLabel"></span><svg class="ddi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     </div>
@@ -40,8 +40,8 @@
       <button class="tb" data-cmd="italic" data-k="text" title="Dőlt (Ctrl/⌘+I)"><i class="ital">I</i></button>
       <button class="tb" data-cmd="underline" data-k="text" title="Aláhúzott (Ctrl/⌘+U)"><u>U</u></button>
       <button class="tb" data-cmd="strike" data-k="text" title="Áthúzott"><s>S</s></button>
-      <button class="tb" data-cmd="superscript" data-k="text" title="Felső index">x²</button>
-      <button class="tb" data-cmd="subscript" data-k="text" title="Alsó index">x₂</button>
+      <button class="tb" data-cmd="superscript" data-k="text" title="Felső index (Ctrl+H – Macen ⌘+Shift+H)">x²</button>
+      <button class="tb" data-cmd="subscript" data-k="text" title="Alsó index (Ctrl+L)">x₂</button>
       <button class="tb" data-cmd="upper" data-k="text" title="Csupa nagybetű / ahogy begépelted (a betűk nem változnak, csak a megjelenésük)"><span class="aa">Aa</span></button>
       <button class="tb" data-pop="popSpacing" data-k="text" data-icon="spacing" title="Betűköz"></button>
       <button class="tb cbtn" data-pop="popColor" data-k="text" data-icon="colorA" title="Betűszín"><i class="cbar" id="colorBar"></i></button>
@@ -250,7 +250,7 @@
   <div class="ptitle">Egyéb betűtípusok</div><div id="fontOther"></div>
 </div>
 <div class="pop" id="popSpell" hidden><div class="ptitle">Helyesírás: <span id="spellWord"></span></div><div id="spellList"></div><div class="psep"></div><button class="pitem" id="spellAdd">Hozzáadás a szótárhoz</button><button class="pitem" id="spellIgnore">Kihagyás ebben a munkamenetben</button></div>
-<div class="pop ctxmenu" id="ctxMenu" hidden></div>
+<div class="pop ctxmenu" id="ctxMenu" hidden role="menu" aria-label="Helyi menü"></div>
 <div class="cfm" id="updBox" hidden role="dialog" aria-modal="true"><div class="cfm-card upd"><p class="updhead">Új verzió érhető el: <b id="updVer"></b></p><p class="updmsg" id="updMsg"></p>
   <div class="cfm-btns"><button class="btn" id="updLater">Később</button><button class="btn primary" id="updGo">Letöltés</button></div></div></div>
 <div class="pop" id="popFind" hidden>
@@ -258,7 +258,7 @@
   <div class="frow"><input id="findIn" type="text" placeholder="Keresett szöveg" spellcheck="false"></div>
   <div class="frow"><input id="replIn" type="text" placeholder="Csere erre" spellcheck="false"></div>
   <label class="chk"><input type="checkbox" id="findCase"> Kis- és nagybetű számít</label>
-  <div class="frow fbtns"><button class="btn" id="findNext">Következő</button><button class="btn" id="findRepl">Csere</button><button class="btn primary" id="findAll">Mindet</button></div>
+  <div class="frow fbtns"><button class="btn" id="findNext">Következő</button><button class="btn" id="findRepl">Csere</button><button class="btn primary" id="findAll" title="Minden találat cseréje az összes dián (visszavonható: Ctrl/⌘+Z)">Mind cseréje</button></div>
   <div class="phint" id="findInfo"></div>
 </div>
 <div class="pop" id="popTabs" hidden>
@@ -296,6 +296,7 @@
   <button class="pitem mitem" id="fOpen"><span class="cico" data-icon="folderOpen"></span><span class="clbl">Megnyitás…</span></button>
   <button class="pitem mitem" id="fImport"><span class="cico" data-icon="fileImport"></span><span class="clbl">PowerPoint importálása (.pptx)…</span></button>
   <div class="psep"></div>
+  <button class="pitem mitem" id="fHelp"><span class="cico" data-icon="help"></span><span class="clbl">Súgó és billentyűparancsok</span><span class="phint">F1</span></button>
   <button class="pitem mitem" id="fTheme"></button>
   <button class="pitem mitem" id="fHome"><span class="cico" data-icon="home"></span><span class="clbl">Kezdőképernyő</span></button>
 </div>
@@ -350,6 +351,7 @@
 <div class="cfm" id="cfm" hidden role="alertdialog" aria-modal="true" aria-labelledby="cfmMsg">
   <div class="cfm-card"><p id="cfmMsg"></p><div class="cfm-btns"><button class="btn" id="cfmNo">Mégse</button><button class="btn danger" id="cfmYes">Igen</button></div></div>
 </div>
+<div class="cfm helpbox" id="helpBox" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="cfm-card help-card"><div class="help-head"><h2 id="helpTitle">Súgó és billentyűparancsok</h2><button class="md-x" id="helpClose" aria-label="Bezárás">×</button></div><div class="help-body" id="helpBody"></div></div></div>
 <div class="busy" id="busy" hidden><div id="busyMsg">Folyamatban…</div></div>
 <div class="mathdlg" id="mathDlg" hidden role="dialog" aria-label="Képletszerkesztő"></div>
 <div id="show"><div class="info"></div></div>

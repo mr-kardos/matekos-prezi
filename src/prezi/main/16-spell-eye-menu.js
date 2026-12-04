@@ -102,25 +102,39 @@ function slideIssues(i, sigs = new Map()) {
   }
   return out;
 }
-/** The sides on which the text of a drawn text box leaves its slide ('' = none). slideEl: the drawn slide. */
-function textOff(objEl_, slideEl) {
-  const pm = objEl_.querySelector('.ProseMirror'); if (!pm) return '';
-  const sr = slideEl.getBoundingClientRect(); if (!sr.width) return '';
-  const tol = 1.5 * sr.width / W; let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
-  const take = q => { if (!q.width || !q.height) return; L = Math.min(L, q.left); T = Math.min(T, q.top); R = Math.max(R, q.right); B = Math.max(B, q.bottom); };
+/** The screen rectangles of a drawn text box's text and formulas, line by line ([] when empty). */
+function inkRects(objEl_) {
+  const pm = objEl_.querySelector('.ProseMirror'); if (!pm) return [];
+  const out = [], take = q => { if (q.width && q.height) out.push(q); };
   const tw = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT), rg = document.createRange();
   for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.data.trim() || n.parentElement.closest('.math, .lm')) continue; rg.selectNodeContents(n); for (const q of rg.getClientRects()) take(q); }
   for (const e of pm.querySelectorAll('.math svg, img')) take(e.getBoundingClientRect());
+  return out;
+}
+/** The sides on which the text of a drawn text box leaves its slide ('' = none). slideEl: the drawn slide. */
+function textOff(objEl_, slideEl) {
+  const sr = slideEl.getBoundingClientRect(); if (!sr.width) return '';
+  const tol = 1.5 * sr.width / W; let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
+  for (const q of inkRects(objEl_)) { L = Math.min(L, q.left); T = Math.min(T, q.top); R = Math.max(R, q.right); B = Math.max(B, q.bottom); }
   if (L === Infinity) return '';
   return [L < sr.left - tol && 'bal oldalon', R > sr.right + tol && 'jobb oldalon', T < sr.top - tol && 'felül', B > sr.bottom + tol && 'alul'].filter(Boolean).join(', ');
 }
-/** Text boxes of a drawn slide whose text leaves the slide: [{o, sides}]. */
+/** Text boxes of a drawn slide whose text leaves the slide ({o, sides}), or whose text runs into the text of another
+ *  box – a box grows with its text, so a long title can run over the box below it ({o, over: the other object}). */
 function overflowing(s, slideEl) {
-  const out = [];
+  const out = [], inks = [];
+  const sr = slideEl.getBoundingClientRect(), tol = sr.width ? 2 * sr.width / W : 2;
   for (const o of flatObjects(s.objects)) {
     if (!isTextLike(o) || o.hidden) continue;
     const el = slideEl.querySelector(`.obj[data-id="${o.id}"]`); if (!el) continue;
     const sides = textOff(el, slideEl); if (sides) out.push({o, sides});
+    if (o.type === 'text') inks.push({o, r: inkRects(el)});
+  }
+  const hit = (a, b) => a.left < b.right - tol && b.left < a.right - tol && a.top < b.bottom - tol && b.top < a.bottom - tol;
+  for (let i = 0; i < inks.length; i++) for (let j = i + 1; j < inks.length; j++) {
+    const A = inks[i], B = inks[j];
+    const ga = parentGroup(s.objects, A.o.id); if (ga && ga === parentGroup(s.objects, B.o.id)) continue;   // a group is placed together on purpose
+    if (A.r.some(a => B.r.some(b => hit(a, b)))) out.push({o: A.o.h >= B.o.h ? A.o : B.o, over: A.o.h >= B.o.h ? B.o : A.o});
   }
   return out;
 }
@@ -168,7 +182,7 @@ function drawEye() {
     html += `<span class="mk-jump${j.kind === 'fmt' ? ' mk-fmt' : ''}" style="${box(j.o)}"><i data-fix="${k}" title="Kattints: ${j.kind === 'pos' ? 'az objektum pontosan oda kerül, ahol a másik dián áll' : 'a formázása olyan lesz, mint a másik dián'}">${txt} · javítás</i></span>`;
   });
   html += spacingLabels();
-  if (mode === 'slides' && doc.slides[cur]) for (const v of overflowing(doc.slides[cur], stage)) html += `<span class="mk-over" style="${box(v.o)}"><i>A szöveg lelóg a diáról (${v.sides})</i></span>`;
+  if (mode === 'slides' && doc.slides[cur]) for (const v of overflowing(doc.slides[cur], stage)) html += `<span class="mk-over" style="${box(v.o)}"><i>${v.over ? `A szöveg rálóg erre: ${esc(v.over.name || TYPE_LABEL[v.over.type] || 'szövegdoboz')} – nagyobb hely vagy kisebb betű kell` : `A szöveg lelóg a diáról (${v.sides})`}</i></span>`;
   layer.innerHTML = html;
 }
 /** A click on a mark's "javítás": the object takes the place / the look it has on the neighbouring slide. */
@@ -198,7 +212,7 @@ function eyeThumbs() {
   for (const t of $$('#plist .thumb[data-i]')) {
     const i = +t.dataset.i, s = doc.slides[i], sl = t.querySelector('.slide'); if (!s || !sl) continue;
     const js = slideIssues(i, sigs), ov = overflowing(s, sl), n = js.length + ov.length; if (!n) continue;
-    const what = [js.some(j => j.kind === 'pos') && 'ugró objektum', js.some(j => j.kind === 'fmt') && 'eltérő formázás', ov.length && 'a diáról lelógó szöveg'].filter(Boolean).join(', ');
+    const what = [js.some(j => j.kind === 'pos') && 'ugró objektum', js.some(j => j.kind === 'fmt') && 'eltérő formázás', ov.some(v => !v.over) && 'a diáról lelógó szöveg', ov.some(v => v.over) && 'egymásra lógó szöveg'].filter(Boolean).join(', ');
     t.querySelector('.frame').insertAdjacentHTML('beforeend', `<span class="eyemark" title="${n} jelzés: ${what}">${svgIcon('eye')}${n}</span>`);
   }
 }
@@ -305,7 +319,7 @@ function ctxItems(e, t) {
     add('Beillesztés', () => pasteFromClipboard(false), 'Ctrl/⌘+V');
     add('Kettőzés', duplicateSel, 'Ctrl/⌘+D', !!o); add('Törlés', () => deleteSelected(), 'Delete');
     if (o && tgt().objects.includes(o)) {
-      sep('Elrendezés');
+      sep('Sorrend');
       add('Előtérbe', () => reorder((i, n) => n - 1)); add('Előrébb', () => reorder((i, n) => Math.min(n - 1, i + 1)));
       add('Hátrébb', () => reorder(i => Math.max(0, i - 1))); add('Háttérbe', () => reorder(() => 0));
     }
@@ -339,7 +353,7 @@ document.addEventListener('contextmenu', e => {
   const items = ctxItems(e, t); if (!items.length) return;
   ctxActions = items;
   const m = $('#ctxMenu');
-  m.innerHTML = items.map((it, i) => it.sep ? (it.title ? `<div class="psep"></div><div class="ctitle">${it.title}</div>` : '<div class="psep"></div>') : `<button class="pitem" data-ci="${i}"${it.on ? '' : ' disabled'}><span class="cico">${svgIcon(ctxIcon(it.label))}</span><span class="clbl">${it.label}</span><span class="phint">${it.hint || ''}</span></button>`).join('').replace(/^<div class="psep"><\/div>/, '');
+  m.innerHTML = items.map((it, i) => it.sep ? (it.title ? `<div class="psep"></div><div class="ctitle">${it.title}</div>` : '<div class="psep"></div>') : `<button class="pitem" role="menuitem" data-ci="${i}"${it.on ? '' : ' disabled'}><span class="cico">${svgIcon(ctxIcon(it.label))}</span><span class="clbl">${it.label}</span><span class="phint">${it.hint || ''}</span></button>`).join('').replace(/^<div class="psep"><\/div>/, '');
   closePops(); m.hidden = false;
   m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 6) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 6) + 'px';
   openPop = m; openAnchor = null;
@@ -354,7 +368,8 @@ async function runUpdateCheck(url) {
   $('#updMsg').innerHTML = esc(u.message || '').replace(/\n/g, '<br>');
   $('#updBox').hidden = false;
   $('#updLater').onclick = () => { $('#updBox').hidden = true; };
-  $('#updGo').onclick = () => { $('#updBox').hidden = true; if (u.url) openLink(u.url); };
+  // only the app's own GitHub pages (the announcement file can never send teachers somewhere else)
+  $('#updGo').onclick = () => { $('#updBox').hidden = true; openLink(/^https:\/\/github\.com\/mr-kardos\/matekos-prezi(\/|$)/.test(u.url || '') ? u.url : 'https://github.com/mr-kardos/matekos-prezi/releases'); };
   return true;
 }
 setTimeout(() => runUpdateCheck(), 2500);
