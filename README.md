@@ -1,4 +1,4 @@
-# Matekos Prezi 1.6.2
+# Matekos Prezi 1.6.3
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -217,6 +217,11 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
     relations (<=) – only the look changes, the text stays as it was typed;
   * the cursor keeps its height at a space and the lines below no longer jump when a space is typed (every space at the
     end of a text was taken for one next to a sign, and the space fonts had other line metrics than the text font).
+* 1.6.3:
+  * space after paragraphs: 0 by default in new presentations (`paraGap` of the presentation); presentations made
+    before keep their 0.3 em; the paragraph dialog shows the space really drawn, as Lektor mód does;
+  * Lektor mód: the ¶ of a paragraph that ends in a formula stands after the formula (the rightmost piece of its last
+    line; a taller piece – an exponent – no longer left out), and the marks follow when a font arrives later.
 
 ## Export
 

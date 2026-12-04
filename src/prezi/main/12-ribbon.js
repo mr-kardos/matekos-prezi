@@ -469,7 +469,13 @@ $('#popBorders').onopen = () => { const bw = ed ? (ed.getAttributes('tableCell')
 $('#popPara').onopen = () => {
   lineOpen();
   const a = ed ? (ed.isActive('heading') ? ed.getAttributes('heading') : ed.getAttributes('paragraph')) : {};
-  for (const inp of $$('#popPara [data-pf]')) { const k = inp.dataset.pf; if (inp.type === 'checkbox') inp.checked = !!a[k]; else inp.value = a[k] ?? (k === 'lineHeight' ? 1.25 : 0); }
+  // a paragraph without a space of its own shows the space really drawn (the presentation's default) – as Lektor mód does
+  let drawn = {};
+  try {
+    const at = ed.view.domAtPos(ed.state.selection.from), el = (at.node.nodeType === 1 ? at.node : at.node.parentElement).closest('p, h1, h2, h3');
+    if (el) { const cs = getComputedStyle(el), pt = v => Math.round((parseFloat(v) || 0) * PT * 10) / 10; drawn = {spaceBefore: pt(cs.paddingTop), spaceAfter: pt(cs.paddingBottom)}; }
+  } catch (e) { drawn = {}; }
+  for (const inp of $$('#popPara [data-pf]')) { const k = inp.dataset.pf; if (inp.type === 'checkbox') inp.checked = !!a[k]; else inp.value = a[k] ?? drawn[k] ?? (k === 'lineHeight' ? 1.25 : 0); }
   let hang = a.hang || (a.firstLine < 0 ? -a.firstLine : 0);
   // in a list: the hanging indent is the room after the symbol (as wide as the list's widest symbol needs)
   const L = inEdit() && ed.isActive('listItem') ? listDomAtCursor() : null;

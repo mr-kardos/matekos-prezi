@@ -66,8 +66,13 @@ export function drawMarks(layer, editorDom, stackEl, scale, styles = null, famLa
     let lastKid = b.lastChild;
     while (lastKid && ((lastKid.nodeType === 3 && !lastKid.data.length) || (lastKid.nodeType === 1 && (lastKid.matches('br.ProseMirror-trailingBreak, img.ProseMirror-separator, .math-caret'))))) lastKid = lastKid.previousSibling;
     const mathEnd = lastKid && lastKid.nodeType === 1 && (lastKid.matches('.math') ? lastKid : null);
-    const msvg = mathEnd ? [...mathEnd.querySelectorAll('svg')].pop() : null;
-    if (msvg) { const q = msvg.getBoundingClientRect(); x = X(q.right) + 1; y = Y(q.top + q.height / 2); }
+    // the formula's own pieces (a formula that may break is one picture per line piece; MathJax draws some parts – e.g.
+    // growing brackets – as pictures inside the picture, which are no ends): the rightmost piece of its last line
+    const pieces = mathEnd ? [...mathEnd.querySelectorAll('mjx-container > svg')].map(s => s.getBoundingClientRect()).filter(q => q.width) : [];
+    // (pieces of one line have different heights – an exponent makes one taller: the line is what overlaps the lowest)
+    const low = pieces.length ? pieces.reduce((a, q) => (q.bottom > a.bottom ? q : a)) : null;
+    const msvg = low ? pieces.filter(q => q.top < low.bottom - 1 && q.bottom > low.top + 1).sort((a, b) => b.right - a.right)[0] : null;
+    if (msvg) { const q = msvg; x = X(q.right) + 1; y = Y(q.top + q.height / 2); }
     else if (last && b.textContent.length) { x = X(last.right) + 1; y = Y(last.top + last.height / 2); }
     else {
       const al = cs.textAlign, l = br.left + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.textIndent) || 0), r = br.right - (parseFloat(cs.paddingRight) || 0);

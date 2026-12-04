@@ -200,5 +200,9 @@ function measureTexts() {
     if (ge) { Object.assign(ge.style, {left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px'}); for (const c of g.children) { const ce = ge.querySelector(`.obj[data-id="${c.id}"]`); if (ce) placeEl(ce, c); } }
   }
 }
-function renderAll() { renderStage(); renderThumbs(); renderProps(); updateRibbon(); drawComments(); drawFind(); if (cmtOpen()) renderComments(); }
+/** The space after paragraphs that have none of their own (em): 0 in new presentations, 0.3 em in older ones. */
+const PARA_GAP_OLD = 0.3;
+const paraGapOf = d => typeof d?.paraGap === 'number' && d.paraGap >= 0 && d.paraGap <= 5 ? d.paraGap : PARA_GAP_OLD;
+function applyParaGap() { document.documentElement.style.setProperty('--para-gap', paraGapOf(doc) + 'em'); }
+function renderAll() { applyParaGap(); renderStage(); renderThumbs(); renderProps(); updateRibbon(); drawComments(); drawFind(); if (cmtOpen()) renderComments(); }
 

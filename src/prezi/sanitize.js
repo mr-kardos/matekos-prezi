@@ -97,6 +97,7 @@ export function cleanDoc(d, report = { n: 0 }) {
     cleanNumbers(st, report);
     if (st.font != null && !safeCss(st.font)) { delete st.font; report.n++; }
   }
+  if ('paraGap' in d && !(typeof d.paraGap === 'number' && d.paraGap >= 0 && d.paraGap <= 5)) { delete d.paraGap; report.n++; }
   if (d.customTpl?.data) cleanDoc(d.customTpl.data, report);
   cleanValues(d, report);
   return d;

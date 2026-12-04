@@ -31,6 +31,10 @@
   sessionStorage.removeItem('mp.skipHome');
   fontLoad.then(() => { measureTexts(); drawSelection(); drawBadges(); thumbCache.clear(); renderThumbs(); });   // list gaps and tabs were laid out with the fallback font
   mathReady.then(() => setTimeout(() => { measureTexts(); drawSelection(); drawBadges(); }, 100));
+  // a font that arrives later (bold or italic faces, the signs' faces load when first used) moves the text: the boxes
+  // are measured again and the marks (¶, spacing labels) follow – they stayed where the text had been
+  let fontT = 0;
+  document.fonts.addEventListener('loadingdone', () => { clearTimeout(fontT); fontT = setTimeout(() => { measureTexts(); drawSelection(); drawBadges(); }, 40); });
   // signs typed as text (= + − < ≤ ° ′ brackets…) drawn with the glyphs of the formulas, as in Matekos Doksi
   Promise.all([mathReady, fontLoad]).then(makeSymbols).catch(e => console.warn('symbols', e));
   if (isTauri()) {

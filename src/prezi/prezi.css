@@ -164,7 +164,9 @@ body.tplmode .slideonly{ display:none !important; }
 .busy div{ background:var(--chrome-2); color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:14px 18px; box-shadow:var(--shadow); font-size:14px; }
 
 /* ---------- text boxes: the Doksi editor inside a slide ---------- */
-.txt{ padding:8px; line-height:1.25; outline:none; --after:.3em; position:relative; font-family:var(--doc-font); }
+/* --after: the space after a paragraph when it has none of its own – the presentation's paraGap (0 in new ones,
+   0.3 em in presentations made before 1.6.3, which keep their look) */
+.txt{ padding:8px; line-height:1.25; outline:none; --after:var(--para-gap, .3em); position:relative; font-family:var(--doc-font); }
 .txt > .ProseMirror{ position:relative; z-index:auto; outline:none; min-height:1.25em; }
 .txt > .ProseMirror > :last-child{ --sa:0px; margin-bottom:0; }
 .txt > .ProseMirror > .tableWrapper:last-child{ padding-bottom:0; }

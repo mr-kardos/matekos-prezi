@@ -98,7 +98,7 @@ button,input,select,textarea{ font-family:inherit; }
 .ProseMirror li[data-ghost] > p:first-child{ height:0; padding:0 !important; margin:0 !important; overflow:hidden; }
 /* list items: the same spacing whatever their position or level (it does not change when items move or go) */
 .ProseMirror li > p{ --sa:2pt; }
-.ProseMirror > ul, .ProseMirror > ol{ margin-bottom:calc(var(--after,6pt) - 2pt); }
+.ProseMirror > ul, .ProseMirror > ol{ margin-bottom:max(0px, calc(var(--after,6pt) - 2pt)); }
 /* a list split in two (numbering restarted, another symbol on some items…) still reads as one list */
 .ProseMirror > :is(ul,ol):has(+ :is(ul,ol)){ margin-bottom:0; }
 /* the symbol stands in the room before the text (0,8 cm); a symbol wider than that (big letters, "10.") pushes the

@@ -102,7 +102,7 @@ function blankDoc() {
   media = {bg1: makeBackground()};
   const p = PRESETS.ures.build();
   doc = {format: 'mprezi', version: 4, size: {w: W, h: H}, font: activeMathFont() || DEFAULT_FONT, templateName: PRESETS.ures.label,
-    styles: {...defaultStyles(), ...p.styles}, master: p.master, templates: p.templates, slides: []};
+    styles: {...defaultStyles(), ...p.styles}, master: p.master, templates: p.templates, slides: [], paraGap: 0};
 }
 function demoDoc() {
   blankDoc();

@@ -378,3 +378,41 @@ test('signs typed without spaces get TeX room; the cursor and the lines do not j
   await page.evaluate(() => window.mprezi.exitEdit());
   noErrors('cursor and spacing');
 });
+
+test('space after paragraphs: 0 in a new presentation, kept in older ones – and the paragraph dialog shows what is drawn', async () => {
+  const two = doc => ({ type: 'doc', content: [para('Első').content[0], para('Második').content[0]] });
+  // a new presentation
+  await page.evaluate(() => document.querySelector('#fNew').click());
+  await page.waitForTimeout(300); if (await page.evaluate(() => !document.querySelector('#cfm').hidden)) await page.click('#cfm .btn.danger:not([hidden])');
+  assert.ok(await until(() => window.mprezi.doc?.paraGap === 0), 'new presentations store a gap of 0');
+  await page.evaluate(d => { const s = window.mprezi.doc.slides[0]; s.objects.push({ id: 'g', type: 'text', x: 100, y: 300, w: 600, h: 80, rot: 0, size: 29.33, color: '#000', align: 'left', doc: d }); window.mprezi.commit(); }, two());
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#stage .obj[data-id="g"] .ProseMirror > p')).paddingBottom)), 0);
+  // an older presentation (no paraGap written): its look stays, and the dialog says so
+  await openNoWait(await makeFile(base([{ id: 's1', template: 'ures', anims: [], objects: [box('g', two())] }])), 'regi.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'regi'));
+  await page.waitForTimeout(400);
+  const drawn = await page.evaluate(() => Math.round(parseFloat(getComputedStyle(document.querySelector('#stage .obj[data-id="g"] .ProseMirror > p')).paddingBottom) * 0.75 * 10) / 10);
+  assert.ok(drawn > 5, 'older presentations keep their gap: ' + drawn);
+  await page.evaluate(() => { window.mprezi.enterEdit('g'); window.mprezi.editor.commands.setTextSelection(2); });
+  await page.evaluate(() => document.querySelector('[data-pop="popPara"]').click()); await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => +document.querySelector('#popPara [data-pf="spaceAfter"]').value), drawn, 'the dialog shows the space really drawn');
+  await page.keyboard.press('Escape'); await page.evaluate(() => window.mprezi.exitEdit());
+  noErrors('paragraph gap');
+});
+
+test('the ¶ of a paragraph ending in a formula stands after the formula (closed bold box, growing brackets)', async () => {
+  const d = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Igazold: ' }, { type: 'math', attrs: { tex: '1+3+5+\dots+(2n-1)=n^2', display: false, wrap: true } }] }] };
+  d.content[0].content[1].attrs.tex = d.content[0].content[1].attrs.tex.replace('\\', String.fromCharCode(92));
+  await openNoWait(await makeFile(base([{ id: 's1', template: 'ures', anims: [], objects: [box('f', d, { bold: true, w: 1000 })] }])), 'pilcrow.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'pilcrow'));
+  if (!(await page.evaluate(() => !!document.querySelector('#marksLayer .mk-par')))) await page.evaluate(() => document.querySelector('[data-cmd="marks"]').click());
+  await page.waitForTimeout(2000);
+  const r = await page.evaluate(() => {
+    const end = Math.max(...[...document.querySelectorAll('#stage .obj[data-id="f"] .math mjx-container > svg')].map(s => s.getBoundingClientRect().right));
+    const pil = [...document.querySelectorAll('#marksLayer .mk-par')].map(e => e.getBoundingClientRect().left);
+    return { end, pil };
+  });
+  assert.ok(r.pil.some(x => Math.abs(x - r.end) < 6), `¶ at ${r.pil.join(', ')}, the formula ends at ${r.end}`);
+  noErrors('pilcrow');
+});
