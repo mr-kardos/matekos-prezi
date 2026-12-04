@@ -2,6 +2,7 @@
 // Every text font and every math font was checked to contain the Hungarian letters (ő ű Ő Ű and the other accented
 // letters) – also inside formulas (\\text{…}). Computer Modern (MathJax 'tex') and Asana Math failed that test and are not offered.
 // The chosen set is stored in the presentation (doc.font); the app shows and exports with exactly these files.
+import { symbolsForFamily } from '../symbols.js';
 const FILES = import.meta.glob('../fonts/families/*/*.{ttf,otf}', {query: '?url', import: 'default', eager: true});
 const fileOf = (fam, st) => Object.entries(FILES).find(([p]) => p.includes(`/families/${fam}/${st}.`))?.[1];
 
@@ -17,6 +18,8 @@ export const FONT_SETS = {
   dejavu:  {label: 'DejaVu Serif',          text: 'dejavu',  math: 'dejavu',  note: 'széles, erős, kis méretben is jó'},
 };
 export const DEFAULT_FONT = 'bonum';
+/** Has this text family a math version (a font set)? null / undefined: the presentation's own (always one). */
+export const isMathFamily = fam => !fam || Object.values(FONT_SETS).some(f => f.text === fam);
 /** Other text fonts (no math version): all four styles, Hungarian letters checked; subset to Latin/Greek/symbols. */
 export const OTHER_FONTS = {
   liberationsans: 'Liberation Sans (Arial-szerű)', carlito: 'Carlito (Calibri-szerű)', caladea: 'Caladea (Cambria-szerű)',
@@ -34,6 +37,32 @@ export const familyLabel = fam => { for (const f of Object.values(FONT_SETS)) if
 export const familyCSS = fam => `'MP ${fam}'`;
 /** Family key from a computed CSS font-family ("MP lato", serif …). */
 export const familyFromCSS = css => (String(css).match(/MP ([a-z0-9]+)/) || [])[1] || null;
+/* As in Matekos Doksi: Greek letters typed in Bonum text come from STIX Two (Bonum's α is nearly the same shape as its
+   a; the formulas of Bonum take their Greek from STIX Two as well – src/math.js), and Greek is upright everywhere: in
+   italic text of the other families it comes from their upright faces. The export draws them the same way. */
+export const GREEK_RANGE = 'U+0370-03FF, U+1F00-1FFF';
+export const isGreek = cp => (cp >= 0x370 && cp <= 0x3ff) || (cp >= 0x1f00 && cp <= 0x1fff);
+const greekDone = new Set();
+function bonumGreek() {
+  const css = 'MP bonum'; if (greekDone.has(css)) return; greekDone.add(css);
+  for (const [st, weight, style] of STYLES) {
+    const url = fileOf('stix2', st.replace('i', '') || 'r'); if (!url) continue;     // upright in italic text too
+    try { document.fonts.add(new FontFace(css, `url(${url})`, {weight, style, unicodeRange: GREEK_RANGE})); } catch (e) { /* Bonum's own Greek stays */ }
+  }
+}
+function uprightGreekText(fam) {
+  const css = 'MP ' + fam;
+  if (fam === 'bonum' || greekDone.has(css)) return; greekDone.add(css);
+  for (const [st, weight] of [['r', '400'], ['b', '700']]) {
+    const url = fileOf(fam, st); if (!url) continue;
+    try { document.fonts.add(new FontFace(css, `url(${url})`, {weight, style: 'italic', unicodeRange: GREEK_RANGE})); } catch (e) { /* its italic Greek stays */ }
+  }
+}
+/** After a family's own faces: its Greek and its mathematical signs (those of the formulas – src/symbols.js). */
+function overrides(fam) {
+  if (fam === 'bonum') bonumGreek(); else uprightGreekText(fam);
+  symbolsForFamily('MP ' + fam, isMathFamily(fam));
+}
 /** Register every family with the browser; the files are fetched only when a family is actually used. */
 export function registerAllFamilies() {
   const {math, other} = allFamilies();
@@ -42,6 +71,7 @@ export function registerAllFamilies() {
     const list = STYLES.map(([st, weight, style]) => { const url = fileOf(fam, st); if (!url) return null;
       try { const ff = new FontFace('MP ' + fam, `url(${url})`, {weight, style}); document.fonts.add(ff); return ff; } catch (e) { return null; } });
     loaded.set(fam, Promise.resolve(list));
+    overrides(fam);
   }
 }
 export const fontSet = key => FONT_SETS[key] ?? FONT_SETS[DEFAULT_FONT];
@@ -57,7 +87,7 @@ export function loadTextFamily(fam) {
     try { const ff = new FontFace('MP ' + fam, `url(${url})`, {weight, style}); document.fonts.add(ff); return ff.load().catch(() => null); }
     catch (e) { return null; }
   }));
-  loaded.set(fam, p); return p;
+  loaded.set(fam, p); overrides(fam); return p;
 }
 /** Use a font set for the slides (CSS variable --slide-font). */
 export function applyTextFont(key) {

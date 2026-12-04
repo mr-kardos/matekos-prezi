@@ -348,3 +348,19 @@ test('pasting Word text into a text box being edited stays in that box', async (
   assert.match(await page.evaluate(() => window.mprezi.editor.getHTML()), /Wordből<sup>2<\/sup>/);
   noErrors('Word paste');
 });
+
+test('signs typed as text are drawn like the formulas, with TeX-width spaces (as in Matekos Doksi)', async () => {
+  await openNoWait(await makeFile(base([{ id: 's1', template: 'ures', anims: [], objects: [box('t', para('Ha x = 2 + y ≤ 3° és log x, akkor α'))] }])), 'jelek.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'jelek'));
+  assert.ok(await until(() => [...document.fonts].some(f => f.family.replace(/"/g, '') === 'MP bonum' && /U\+3D\b/i.test(f.unicodeRange)), null, 15000), 'the symbol font is added to the text font');
+  await page.waitForTimeout(500);
+  const kinds = await page.evaluate(() => [...document.querySelectorAll('#stage .obj[data-id="t"] [class^="msp-"]')].map(e => e.className));
+  assert.deepEqual(kinds, ['msp-rel', 'msp-rel', 'msp-bin', 'msp-bin', 'msp-rel', 'msp-rel', 'msp-op'], 'spaces in the drawn box: ' + kinds.join(' '));
+  await page.evaluate(() => window.mprezi.enterEdit('t')); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#stage .obj[data-id="t"] .ProseMirror [class^="msp-"]').length), 7, 'the same in the editor');
+  assert.match(await page.evaluate(() => window.mprezi.editor.getText()), /x = 2 \+ y/, 'the text keeps its ordinary spaces');
+  await page.evaluate(() => window.mprezi.exitEdit());
+  const pdf = await page.evaluate(() => window.mprezi.buildPdf('slides').then(b => b.size));
+  assert.ok(pdf > 1000);
+  noErrors('symbols');
+});

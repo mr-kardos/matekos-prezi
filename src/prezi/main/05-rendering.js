@@ -172,6 +172,18 @@ function renderStage() {
   measureTexts(); drawSelection(); drawBadges(); drawTableHandles();
 }
 /** Text boxes and tables grow with their content; the measured height is stored in the model (export uses it). */
+/** The symbol font: made from the presentation's math font, at the size the formulas are drawn next to its text font
+ *  (they are drawn to the text's x-height; MathJax counts 1 ex = 0.5 em). Then the text boxes are measured again. */
+async function makeSymbols() {
+  const fs = fontSet(doc.font), fam = 'MP ' + fs.text;
+  await document.fonts.load(`16px "${fam}"`);
+  const probe = document.createElement('span');
+  probe.style.cssText = `position:absolute;left:-9999px;visibility:hidden;display:inline-block;height:1px;width:2ex;font:100px "${fam}"`;
+  document.body.appendChild(probe); const k = probe.getBoundingClientRect().width / 100 || 1; probe.remove();
+  if (!setSymbolGlyphs(fs.math, await mathGlyphs(null, SYM_FORCE), k)) return;
+  await document.fonts.ready;
+  measureTexts(); drawSelection(); drawBadges(); thumbCache.clear(); renderThumbs();
+}
 function measureTexts() {
   let groups = false;
   for (const el of stage.querySelectorAll('.obj.text:not(.tpl), .obj.table:not(.tpl)')) {

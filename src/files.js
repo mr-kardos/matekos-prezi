@@ -16,7 +16,15 @@ const MPREZI_TYPE = [{description: 'Matekos Prezi bemutató', accept: {'applicat
 /* when each file was last changed, as this window last saw it (opened / saved here): a save notices when another
    window or program changed the file in the meantime */
 const stamps = new Map();
+/** Desktop: a presentation / template file the app remembers (recent list, the one being edited, a template in use) is
+ *  reachable again – also one from before 1.6.0, when the app could read any file (the desktop side allows only
+ *  existing .mprezi / .mpsab files this way). */
+async function allowOwnFile(path) {
+  if (!isTauri() || !path || !/\.(mprezi|mpsab)$/i.test(path)) return;
+  try { const {invoke} = await import('@tauri-apps/api/core'); await invoke('allow_own_file', {path}); } catch (e) { /* the read / write itself says why */ }
+}
 async function fileStamp(path) {
+  await allowOwnFile(path);
   try { const {invoke} = await import('@tauri-apps/api/core'); return await invoke('file_stamp', {path}); } catch (e) { return null; }
 }
 async function noteStamp(path) { const s = await fileStamp(path); if (s != null) stamps.set(path, s); else stamps.delete(path); }
@@ -32,6 +40,7 @@ export async function changedElsewhere() {
  *  it in the old file's place in one step. Only files the user chose (dialog, double-click) can be written. There is
  *  no unsafe fallback: when this fails, the old file is untouched and the error is shown. */
 async function writeFileSafely(path, bytes) {
+  await allowOwnFile(path);
   const {invoke} = await import('@tauri-apps/api/core');
   const p = new TextEncoder().encode(path), body = new Uint8Array(4 + p.length + bytes.length);
   new DataView(body.buffer).setUint32(0, p.length, true); body.set(p, 4); body.set(bytes, 4 + p.length);
@@ -92,6 +101,7 @@ export async function renameCurrentFile(newTitle) {
   const name = safeName(newTitle) + '.mprezi';
   if (isTauri() && currentPath) {
     if (baseName(currentPath) === name) return name;
+    await allowOwnFile(currentPath);
     const {invoke} = await import('@tauri-apps/api/core');
     const target = currentPath.slice(0, currentPath.length - baseName(currentPath).length) + name;
     await invoke('rename_document', {from: currentPath, to: target});      // same folder only; never over another file
@@ -103,7 +113,7 @@ export async function renameCurrentFile(newTitle) {
 }
 /** Does the presentation's file still exist where it was (it may have been renamed or moved outside the app)? */
 export async function currentFileExists() {
-  if (isTauri() && currentPath) { try { const {exists} = await import('@tauri-apps/plugin-fs'); return await exists(currentPath); } catch (e) { return true; } }
+  if (isTauri() && currentPath) { await allowOwnFile(currentPath); try { const {exists} = await import('@tauri-apps/plugin-fs'); return await exists(currentPath); } catch (e) { return true; } }
   return true;
 }
 /** Export files (.pptx, .pdf). */
@@ -157,6 +167,7 @@ export async function pickFile(label, exts) {
 }
 /** Desktop: read a presentation from a path (e.g. a double-clicked .mprezi file). */
 export async function openPathFile(path) {
+  await allowOwnFile(path);
   const {readFile} = await import('@tauri-apps/plugin-fs');
   const bytes = await readFile(path);
   if (/\.mprezi$/i.test(path)) noteRecent(path);

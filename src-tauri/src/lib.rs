@@ -110,6 +110,24 @@ fn rename_document(app: tauri::AppHandle, from: String, to: String) -> Result<()
     Ok(())
 }
 
+/// Is this the app's own kind of file (a presentation or a template) that exists on the disk?
+fn own_file(p: &Path) -> bool {
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase());
+    matches!(ext.as_deref(), Some("mprezi") | Some("mpsab")) && p.is_file()
+}
+
+/// A presentation or template file the app itself remembers (recent list, the one being edited, a template in use)
+/// but may not reach any more – a file from before the update, when the app could read anything: it is allowed again
+/// (and remembered by the persisted scope). Only existing .mprezi / .mpsab files, nothing else on the disk.
+#[tauri::command]
+fn allow_own_file(app: tauri::AppHandle, path: String) -> bool {
+    let p = PathBuf::from(&path);
+    if app.fs_scope().is_allowed(&p) {
+        return true;
+    }
+    own_file(&p) && app.fs_scope().allow_file(&p).is_ok()
+}
+
 /// When the file was last changed (milliseconds), to notice that another window or program changed it since it was
 /// opened or saved here. None when it cannot be read.
 #[tauri::command]
@@ -169,7 +187,7 @@ pub fn run() {
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_opener::init())
         .manage(OpenedFiles(Mutex::new(files.clone())))
-        .invoke_handler(tauri::generate_handler![take_opened_files, save_file, rename_document, file_stamp, clipboard_rtf])
+        .invoke_handler(tauri::generate_handler![take_opened_files, save_file, rename_document, file_stamp, allow_own_file, clipboard_rtf])
         .build(tauri::generate_context!())
         .expect("error while running Matekos Prezi");
 
@@ -201,7 +219,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{split_body, write_atomic};
+    use super::{own_file, split_body, write_atomic};
     use std::fs;
 
     #[test]
@@ -231,6 +249,23 @@ mod tests {
         assert_eq!(fs::read_to_string(&p).unwrap(), "old");
         let tmp: Vec<_> = fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".tmp")).collect();
         assert!(tmp.is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_existing_presentations_and_templates_are_allowed_again() {
+        let dir = std::env::temp_dir().join(format!("mprezi-test3-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for f in ["óra.mprezi", "SABLON.MPSAB", "jelszavak.txt", "x.mprezi.exe"] {
+            fs::write(dir.join(f), "x").unwrap();
+        }
+        assert!(own_file(&dir.join("óra.mprezi")));
+        assert!(own_file(&dir.join("SABLON.MPSAB")));
+        assert!(!own_file(&dir.join("jelszavak.txt")));
+        assert!(!own_file(&dir.join("x.mprezi.exe")));
+        assert!(!own_file(&dir.join("nincs.mprezi")));              // not on the disk
+        fs::create_dir_all(dir.join("mappa.mprezi")).unwrap();
+        assert!(!own_file(&dir.join("mappa.mprezi")));             // a folder
         fs::remove_dir_all(&dir).unwrap();
     }
 

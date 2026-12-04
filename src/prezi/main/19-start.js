@@ -31,6 +31,8 @@
   sessionStorage.removeItem('mp.skipHome');
   fontLoad.then(() => { measureTexts(); drawSelection(); drawBadges(); thumbCache.clear(); renderThumbs(); });   // list gaps and tabs were laid out with the fallback font
   mathReady.then(() => setTimeout(() => { measureTexts(); drawSelection(); drawBadges(); }, 100));
+  // signs typed as text (= + − < ≤ ° ′ brackets…) drawn with the glyphs of the formulas, as in Matekos Doksi
+  Promise.all([mathReady, fontLoad]).then(makeSymbols).catch(e => console.warn('symbols', e));
   if (isTauri()) {
     try {
       const {getCurrentWindow} = await import('@tauri-apps/api/window'), win = getCurrentWindow();

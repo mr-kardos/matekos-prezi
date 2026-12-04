@@ -16,6 +16,7 @@ import { layoutTabs } from '../tabs.js';
 import { renderInto, mathStyleOf } from '../math.js';
 import { emptyDoc } from './model.js';
 import { cleanPastedHTML, joinPastedTeX, hasMathType, rtfEquations } from './paste.js';
+import { SymbolSpacing, mathSpaces } from '../editor/symbolSpacing.js';
 
 const hooks = {onEdit: null, onRendered: null, onPreview: null, getScale: null, notice: null};
 
@@ -120,8 +121,35 @@ function extensions(kind = 'text') {
       onEdit: (pos, node) => hooks.onEdit?.(pos, node),
       onRendered: () => hooks.onRendered?.(),
       onPreview: p => hooks.onPreview?.(p)
-    })
+    }),
+    SymbolSpacing                                     // spaces next to = + < … as wide as in the formulas (as in Matekos Doksi)
   ];
+}
+/** A drawn (not edited) text: the spaces next to mathematical signs get their TeX widths, as the editor's SymbolSpacing
+ *  decorations do – in spans of the same classes (the text itself keeps its ordinary spaces). */
+function staticSpacing(pm) {
+  for (const b of pm.querySelectorAll('p, h1, h2, h3')) {
+    // the block's text, every formula / picture / tab as one character that is never a sign
+    const parts = [];
+    const walk = n => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) parts.push({node: c, text: c.data});
+        else if (c.nodeType === 1 && (c.matches('.math, img, .tab, .lm, br, ul, ol, p') )) { if (!c.matches('ul, ol, p, .lm')) parts.push({node: null, text: '\ufffc'}); }
+        else if (c.nodeType === 1) walk(c);
+      }
+    };
+    walk(b);
+    const text = parts.map(p => p.text).join(''); if (!/[ \u00a0]/.test(text)) continue;
+    const hits = mathSpaces(text); if (!hits.length) continue;
+    let at = 0; const where = [];
+    for (const p of parts) { if (p.node) where.push({node: p.node, from: at}); at += p.text.length; }
+    for (const h of hits.reverse()) {
+      const w = [...where].reverse().find(x => x.from <= h.at); if (!w || h.at - w.from >= w.node.data.length) continue;
+      const r = document.createRange(); r.setStart(w.node, h.at - w.from); r.setEnd(w.node, h.at - w.from + 1);
+      const sp = document.createElement('span'); sp.className = 'msp-' + h.kind;
+      try { r.surroundContents(sp); } catch (e) { /* left as it is */ }
+    }
+  }
 }
 const STATIC_EXT = {text: extensions('text'), table: extensions('table')};
 const SCHEMA = {text: getSchema(STATIC_EXT.text), table: getSchema(STATIC_EXT.table)};
@@ -204,6 +232,7 @@ export function renderStatic(host, json, onRendered, kind = 'text') {
   for (const sp of pm.querySelectorAll('span.math')) sp.textContent = '';   // the $TeX$ written for the clipboard: the drawing comes in its place
   for (const t of pm.querySelectorAll(':scope > table')) { const w = document.createElement('div'); w.className = 'tableWrapper'; t.replaceWith(w); w.appendChild(t); }
   addMarkers(pm);
+  staticSpacing(pm);
   for (const b of pm.querySelectorAll('p, h1, h2, h3')) {
     const hasContent = [...b.childNodes].some(n => !(n.nodeType === 1 && n.classList.contains('lm')) && (n.nodeType !== 3 || n.data.length));
     if (!hasContent) b.appendChild(document.createElement('br'));

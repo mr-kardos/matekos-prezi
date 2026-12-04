@@ -1,4 +1,4 @@
-# Matekos Prezi 1.6.0
+# Matekos Prezi 1.6.1
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -204,6 +204,13 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
   * development: `npm run lint`, `npm run test:app` (the whole app in a headless Chrome, older presentations opened
     and saved without loss – also your own with `MPREZI_COMPAT`), the **Tests** workflow on every push, the installer
     build only after lint and tests, `npm run set-version`, `.gitignore`, no known vulnerable dependency.
+* 1.6.1:
+  * signs typed as text (`= + − < > ≤ ≥ ≠ ° ′ ″ ( ) [ ] · ∈ → …`) are drawn with the glyphs of the formulas, and a space
+    next to them is as wide as in a formula (`src/symbols.js`, `src/editor/symbolSpacing.js` – from Matekos Doksi's math
+    kit); Greek in Bonum text comes from STIX Two, upright also in italic text; the PowerPoint / PDF export draws them the
+    same way;
+  * the recent presentations on the home screen open again (files from before 1.6.0, which the app had no access to
+    any more – it may reach its own remembered .mprezi / .mpsab files again, nothing else).
 
 ## Export
 

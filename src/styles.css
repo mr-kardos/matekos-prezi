@@ -324,3 +324,9 @@ code.k{ font:12px ui-monospace, Menlo, Consolas, monospace; background:var(--hov
 .md-prev{ min-height:56px; margin-top:3px; }
 .mph{ color:#8a8f96; font:13px var(--ui); }
 .md-foot .sp{ flex:1; }
+
+/* spaces next to mathematical signs in the text: the widths TeX gives them in formulas (src/editor/symbolSpacing.js,
+   fonts made in src/symbols.js) – as in Matekos Doksi */
+.msp-rel{ font-family:'MP Space rel'; }
+.msp-bin{ font-family:'MP Space bin'; }
+.msp-op{ font-family:'MP Space op'; }

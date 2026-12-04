@@ -10,7 +10,8 @@ import JSZip from 'jszip';
 import { parse as parseFont } from 'opentype.js';
 import { jsPDF } from 'jspdf';
 import 'svg2pdf.js';
-import { familyFiles, fontSet, familyFromCSS } from './fontsets.js';
+import { familyFiles, fontSet, familyFromCSS, isGreek, isMathFamily } from './fontsets.js';
+import { isSymbol, symbolGlyph } from '../symbols.js';
 import { Anim } from './anim.js';
 import { pieceEls, mathPending, layoutStaticTabs } from './textview.js';
 import { partPieces, partEls, PART_MARK, deepPieces } from './parts.js';
@@ -137,8 +138,20 @@ function textBody(roots, stop, ox, oy) {
           const g = upper ? ch.toUpperCase() : ch;
           if (word && Math.abs(word.y - base) > 1) endWord();              // the word goes on in the next line
           if (word) { word.t += g; word.x2 = x + rect.width; } else word = {t: g, x, y: base, x2: x + rect.width};
-          const gf = g.length > 1 ? font : glyphFont(font, fontKey(cs), g);
-          if (gf) d += cmdsToD((g.length > 1 ? gf.getPath(g, x, base, size) : gf.charToGlyph(g).getPath(x, base, size)).commands);
+          // as on the slide (as in Matekos Doksi): mathematical signs from the symbol font (the glyphs of the formulas),
+          // Greek from STIX Two in Bonum text and from the upright faces in italic text; everything else from the text font
+          const key = fontKey(cs), fam = familyFromCSS(cs.fontFamily) || BASE, cp = g.codePointAt(0), one = [...g].length === 1;
+          let path = null;
+          if (one && isSymbol(cp, isMathFamily(fam))) { const sg = symbolGlyph({r: 'normal', b: 'bold', i: 'italic', bi: 'bolditalic'}[key], cp); if (sg) path = sg.getPath(x, base, size); }
+          if (!path && one && isGreek(cp)) {
+            const up = key === 'i' ? 'r' : key === 'bi' ? 'b' : key, gfont = FAMS.get(fam === 'bonum' ? 'stix2' : fam)?.[up];
+            if (gfont && gfont.charToGlyph(g).index) path = gfont.charToGlyph(g).getPath(x, base, size);
+          }
+          if (!path) {
+            const gf = g.length > 1 ? font : glyphFont(font, key, g);
+            if (gf) path = g.length > 1 ? gf.getPath(g, x, base, size) : gf.charToGlyph(g).getPath(x, base, size);
+          }
+          if (path) d += cmdsToD(path.commands);
         }
         const th = Math.max(0.6, 0.06 * size);
         if (dec.u) bars += `<rect x="${n2(x)}" y="${n2(base - font.tables.post.underlinePosition / upm * size - th / 2)}" width="${n2(rect.width)}" height="${n2(th)}"/>`;
