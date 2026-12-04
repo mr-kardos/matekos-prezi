@@ -364,3 +364,17 @@ test('signs typed as text are drawn like the formulas, with TeX-width spaces (as
   assert.ok(pdf > 1000);
   noErrors('symbols');
 });
+
+test('signs typed without spaces get TeX room; the cursor and the lines do not jump at a space', async () => {
+  await openNoWait(await makeFile(base([{ id: 's1', template: 'ures', anims: [], objects: [box('t', para('a=1'), { h: 300 })] }])), 'kurzor.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'kurzor'));
+  assert.ok(await until(() => [...document.fonts].some(f => f.family.replace(/"/g, '') === 'MP Space rel'), null, 15000));
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => document.querySelector('#stage .obj[data-id="t"] .msg')?.className), 'msg msg-l-rel msg-r-rel');
+  await page.evaluate(() => { window.mprezi.enterEdit('t'); window.mprezi.editor.chain().focus('end').insertContent({ type: 'paragraph' }).run(); });
+  const look = () => page.evaluate(() => { const s = getSelection(), r = s.getRangeAt(0).cloneRange(), q = r.getClientRects()[0] || r.getBoundingClientRect(); return { caret: Math.round(q.height), box: Math.round(document.querySelector('#stage .obj[data-id="t"] .ProseMirror').getBoundingClientRect().height) }; });
+  await page.keyboard.type('x', { delay: 20 }); const a = await look();
+  for (const ch of ' = 2 ') { await page.keyboard.type(ch, { delay: 20 }); assert.deepEqual(await look(), a, `after "${ch}"`); }
+  await page.evaluate(() => window.mprezi.exitEdit());
+  noErrors('cursor and spacing');
+});

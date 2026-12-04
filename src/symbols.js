@@ -79,13 +79,19 @@ function makeFont(chars, fallback, k, sup = 0.36, shapes = {}) {
    after a function name (log x, sin x). Each width is a font with a single space glyph of exactly that width. */
 export const SPACE_KINDS = { rel: 5 / 18, bin: 4 / 18, op: 3 / 18 };
 const spaceFaces = [];
-function makeSpaceFonts(k) {
+/** metrics: {asc, desc} of the text font in 1000 units (desc negative) – the space fonts get exactly these, in every
+ *  metrics table the browsers read (hhea, typo and win: an invisible glyph without a character gives the bounds), so a
+ *  space next to a sign never makes the cursor smaller or its line taller than the letters around it do. */
+function makeSpaceFonts(k, metrics = { asc: 700, desc: -200 }) {
+  const asc = Math.round(metrics.asc), desc = Math.round(metrics.desc);
+  const bounds = new Path(); bounds.moveTo(0, desc); bounds.lineTo(1, desc); bounds.lineTo(1, asc); bounds.lineTo(0, asc); bounds.close();
   for (const ff of spaceFaces) document.fonts.delete(ff);
   spaceFaces.length = 0;
   for (const [kind, em] of Object.entries(SPACE_KINDS)) {
     const w = Math.round(em * 1000 * k);
-    const f = new Font({ familyName: 'MP Space ' + kind, styleName: 'Regular', unitsPerEm: 1000, ascender: 700, descender: -200,
-      glyphs: [new Glyph({ name: '.notdef', unicode: 0, advanceWidth: w, path: new Path() }), new Glyph({ name: 'space', unicode: 32, advanceWidth: w, path: new Path() }), new Glyph({ name: 'nbsp', unicode: 0xa0, advanceWidth: w, path: new Path() })] });
+    const f = new Font({ familyName: 'MP Space ' + kind, styleName: 'Regular', unitsPerEm: 1000, ascender: asc, descender: desc,
+      glyphs: [new Glyph({ name: '.notdef', unicode: 0, advanceWidth: w, path: new Path() }), new Glyph({ name: 'space', unicode: 32, advanceWidth: w, path: new Path() }), new Glyph({ name: 'nbsp', unicode: 0xa0, advanceWidth: w, path: new Path() }),
+        new Glyph({ name: 'bounds', advanceWidth: 0, path: bounds })] });
     try { const ff = new FontFace('MP Space ' + kind, f.toArrayBuffer()); document.fonts.add(ff); ff.load().catch(() => null); spaceFaces.push(ff); } catch (e) { /* the text font's space stays */ }
   }
 }
@@ -115,8 +121,9 @@ export function symbolsForFamily(fam, mathFamily = true) {
  * Make the signs from a math font. glyphs: {normal, bold} MathJax chars; k: the size of the formulas' glyphs to the text
  * (formulas are drawn to the text's x-height: e.g. 0.97 of the font size for Bonum). Every family named so far gets them.
  */
-export function setSymbolGlyphs(key, glyphs, k = 1) {
+export function setSymbolGlyphs(key, glyphs, k = 1, metrics) {
   const sig = key + '|' + k.toFixed(3);
+  try { document.documentElement.style.setProperty('--mk', k.toFixed(4)); } catch (e) { /* the default stays */ }
   if (sig === madeFor && fonts) return false;
   const n = makeFont(glyphs.normal, glyphs.normal, k, glyphs.sup, glyphs.shapes || {}), b = makeFont(glyphs.bold, glyphs.normal, k, glyphs.sup, glyphs.shapes || {});
   if (!n) return false;
@@ -125,7 +132,7 @@ export function setSymbolGlyphs(key, glyphs, k = 1) {
   faces = [];
   fonts = { normal: n, bold: bb };
   madeFor = sig;
-  makeSpaceFonts(k);
+  makeSpaceFonts(k, metrics);
   for (const fam of families.keys()) addFaces(fam);
   return true;
 }

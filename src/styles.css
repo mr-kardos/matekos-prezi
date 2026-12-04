@@ -330,3 +330,7 @@ code.k{ font:12px ui-monospace, Menlo, Consolas, monospace; background:var(--hov
 .msp-rel{ font-family:'MP Space rel'; }
 .msp-bin{ font-family:'MP Space bin'; }
 .msp-op{ font-family:'MP Space op'; }
+/* signs typed without a space beside them ("a=1", "3x+2"): the room TeX gives them in a formula, as a margin –
+   5/18 em beside a relation, 4/18 em beside a binary operation (of the formulas' em: --mk, set when the signs are made) */
+.msg-l-rel{ margin-left:calc(var(--mk, .97) * 5em / 18); } .msg-r-rel{ margin-right:calc(var(--mk, .97) * 5em / 18); }
+.msg-l-bin{ margin-left:calc(var(--mk, .97) * 4em / 18); } .msg-r-bin{ margin-right:calc(var(--mk, .97) * 4em / 18); }

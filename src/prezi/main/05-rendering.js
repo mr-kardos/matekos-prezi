@@ -180,7 +180,10 @@ async function makeSymbols() {
   const probe = document.createElement('span');
   probe.style.cssText = `position:absolute;left:-9999px;visibility:hidden;display:inline-block;height:1px;width:2ex;font:100px "${fam}"`;
   document.body.appendChild(probe); const k = probe.getBoundingClientRect().width / 100 || 1; probe.remove();
-  if (!setSymbolGlyphs(fs.math, await mathGlyphs(null, SYM_FORCE), k)) return;
+  // the text font's line metrics (in 1000 units), for the space fonts
+  let metrics;
+  try { const f = parseFont((await familyFiles(fs.text)).r), u = f.unitsPerEm || 1000; metrics = {asc: f.ascender * 1000 / u, desc: f.descender * 1000 / u}; } catch (e) { metrics = undefined; }
+  if (!setSymbolGlyphs(fs.math, await mathGlyphs(null, SYM_FORCE), k, metrics)) return;
   await document.fonts.ready;
   measureTexts(); drawSelection(); drawBadges(); thumbCache.clear(); renderThumbs();
 }

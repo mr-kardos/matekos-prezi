@@ -1,4 +1,4 @@
-# Matekos Prezi 1.6.1
+# Matekos Prezi 1.6.2
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -211,6 +211,12 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
     same way;
   * the recent presentations on the home screen open again (files from before 1.6.0, which the app had no access to
     any more – it may reach its own remembered .mprezi / .mpsab files again, nothing else).
+* 1.6.2:
+  * signs typed without spaces ("a=1", "3x+2=8") get the room TeX gives them in a formula: a thick space beside a
+    relation, a medium one beside a binary operation, none for the sign of a number (−3, y=−3) or between two
+    relations (<=) – only the look changes, the text stays as it was typed;
+  * the cursor keeps its height at a space and the lines below no longer jump when a space is typed (every space at the
+    end of a text was taken for one next to a sign, and the space fonts had other line metrics than the text font).
 
 ## Export
 
