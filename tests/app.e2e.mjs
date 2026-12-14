@@ -13,6 +13,7 @@ import { preview } from 'vite';
 import { chromium } from 'playwright';
 import JSZip from 'jszip';
 import { createHash } from 'node:crypto';
+import { convertSpacing } from '../src/prezi/model.js';
 
 let server, browser, page, url;
 const errors = [];
@@ -106,6 +107,11 @@ for (const file of compat) {
       b.m.slides = a.m.slides;
     }
     if (a.m.comments === undefined && Array.isArray(b.m.comments) && !b.m.comments.length) delete b.m.comments;   // no comments either way
+    // a file before version 5: its paragraph spacing is converted to Doksi's once (src/prezi/model.js) – and nothing else
+    if (!(a.m.version >= 5)) { convertSpacing(a.m); a.m.version = 5; assert.equal(b.m.version, 5, 'saved as version 5'); }
+    // the text styles get the settings a file did not have yet with their default values (as for any older file)
+    const DEF = {line: 1.25, spaceBefore: 0, spaceAfter: 0, contextual: false, listCtx: true};
+    for (const [k, st] of Object.entries(b.m.styles || {})) for (const [p, v] of Object.entries(DEF)) if (!(p in (a.m.styles?.[k] || {})) && st[p] === v) delete st[p];
     assert.deepEqual(b.media, Object.fromEntries(Object.entries(a.media).filter(([k]) => k in b.media)), 'pictures and videos unchanged');
     for (const part of ['slides', 'templates', 'master', 'styles', 'colors', 'comments', 'font', 'size'])
       assert.deepEqual(diff(b.m[part], a.m[part], part), [], `${part} unchanged by open + save`);
@@ -375,7 +381,8 @@ test('signs typed without spaces get TeX room; the cursor and the lines do not j
   assert.ok(await until(() => window.mprezi.doc?.title === 'kurzor'));
   assert.ok(await until(() => [...document.fonts].some(f => f.family.replace(/"/g, '') === 'MP Space rel'), null, 15000));
   await page.waitForTimeout(500);
-  assert.equal(await page.evaluate(() => document.querySelector('#stage .obj[data-id="t"] .msg')?.className), 'msg msg-l-rel msg-r-rel');
+  // as in Matekos Doksi: TeX's room as an inline margin on the sign (5/18 em beside a relation)
+  assert.deepEqual(await page.evaluate(() => { const m = document.querySelector('#stage .obj[data-id="t"] .mso-rel'); return m && [m.style.marginLeft, m.style.marginRight]; }), ['0.2778em', '0.2778em']);
   await page.evaluate(() => { window.mprezi.enterEdit('t'); window.mprezi.editor.chain().focus('end').insertContent({ type: 'paragraph' }).run(); });
   const look = () => page.evaluate(() => { const s = getSelection(), r = s.getRangeAt(0).cloneRange(), q = r.getClientRects()[0] || r.getBoundingClientRect(); return { caret: Math.round(q.height), box: Math.round(document.querySelector('#stage .obj[data-id="t"] .ProseMirror').getBoundingClientRect().height) }; });
   await page.keyboard.type('x', { delay: 20 }); const a = await look();
@@ -384,12 +391,12 @@ test('signs typed without spaces get TeX room; the cursor and the lines do not j
   noErrors('cursor and spacing');
 });
 
-test('space after paragraphs: 0 in a new presentation, kept in older ones – and the paragraph dialog shows what is drawn', async () => {
+test('space after paragraphs: 0 in a new presentation (Doksi\'s spacing, version 5), kept in older ones – and the paragraph dialog shows what is drawn', async () => {
   const two = doc => ({ type: 'doc', content: [para('Első').content[0], para('Második').content[0]] });
   // a new presentation
   await page.evaluate(() => document.querySelector('#fNew').click());
   await page.waitForTimeout(300); if (await page.evaluate(() => !document.querySelector('#cfm').hidden)) await page.click('#cfm .btn.danger:not([hidden])');
-  assert.ok(await until(() => window.mprezi.doc?.paraGap === 0), 'new presentations store a gap of 0');
+  assert.ok(await until(() => window.mprezi.doc?.version === 5 && !('paraGap' in window.mprezi.doc)), 'new presentations have Doksi\'s spacing (version 5)');
   await page.evaluate(d => { const s = window.mprezi.doc.slides[0]; s.objects.push({ id: 'g', type: 'text', x: 100, y: 300, w: 600, h: 80, rot: 0, size: 29.33, color: '#000', align: 'left', doc: d }); window.mprezi.commit(); }, two());
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#stage .obj[data-id="g"] .ProseMirror > p')).paddingBottom)), 0);
@@ -541,4 +548,80 @@ test('a presentation without slides (e.g. a template file) opens with one empty 
   assert.equal(r.slides, 1); assert.ok(r.known, `the slide uses a layout of the file (${r.layout})`);
   assert.doesNotMatch(r.toast, /nem nyitható meg/);
   noErrors('a presentation without slides');
+});
+
+test('Lektor mód as in Matekos Doksi: its options menu, signs grown with the text, labels kept on the slide', async () => {
+  const doc_ = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Első sor' }] },
+    { type: 'paragraph', attrs: { spaceAfter: 12 }, content: [{ type: 'text', text: 'és ' }, { type: 'math', attrs: { tex: 'x^2', display: false } }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'pont' }] }] }] }] };
+  await openNoWait(await makeFile({ ...base([{ id: 's1', template: 'ures', anims: [], objects: [box('L', doc_, { x: 0, size: 64, spaceAfter: 6 })] }]), version: 5 }), 'lektor.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'lektor'));
+  if (!await page.evaluate(() => document.querySelector('[data-cmd=marks]').classList.contains('on'))) await page.click('[data-cmd=marks]');
+  assert.ok(await until(() => document.querySelectorAll('#marksLayer .mk-box[data-id="L"] .mk-par').length === 3), 'a ¶ for every paragraph');
+  const r = await page.evaluate(() => {
+    const L = document.querySelector('#marksLayer .mk-box[data-id="L"]'), sr = document.querySelector('#stage').getBoundingClientRect();
+    return { k: +L.querySelector('.mk-b').style.getPropertyValue('--k'), sp: L.querySelectorAll('.mk-sp').length, devs: [...L.querySelectorAll('.mk-devs')].map(d => d.textContent),
+      own: L.querySelectorAll('.mk-devs .mk-dev').length, inSlide: [...L.querySelectorAll('.mk-ind > i, .mk-devs')].every(e => e.getBoundingClientRect().left >= sr.left - 1 && e.getBoundingClientRect().right <= sr.right + 1),
+      par: parseFloat(getComputedStyle(L.querySelector('.mk-par')).fontSize) };
+  });
+  assert.equal(r.k, 4, 'the signs of 64 px text are 4 × as big as on a Doksi page (16 px text)');
+  assert.equal(r.par, 17 * 4, 'the ¶ is drawn as in Doksi (17 px), grown with the text');
+  assert.ok(r.sp >= 2, 'spaces are shown');
+  assert.ok(r.devs.some(t => /utána 12 pt/.test(t)) && r.own >= 1, 'a paragraph\'s own space after: orange, as in Doksi ' + JSON.stringify(r.devs));
+  assert.ok(r.devs.some(t => /utána 6 pt/.test(t)), 'the box\'s space after: green');
+  assert.ok(r.inSlide, 'labels that would stand outside the slide are put inside it');
+  // the options menu: text formatting off, formulas highlighted
+  await page.click('[data-pop="popMarks"]');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#popMarks [data-mk]')].map(c => [c.dataset.mk, c.checked])), [['text', true], ['para', true], ['math', false]]);
+  await page.click('#popMarks [data-mk="text"]'); await page.click('#popMarks [data-mk="math"]');
+  assert.ok(await until(() => !document.querySelector('#marksLayer .mk-box .mk-sp') && !!document.querySelector('#marksLayer .mk-box .mk-math')), 'no spaces shown, the formula highlighted');
+  await page.click('#popMarks [data-mk="text"]'); await page.click('#popMarks [data-mk="math"]');
+  await page.keyboard.press('Escape');
+  // typing in the box: the paragraph being edited is redrawn at once, filled (selected)
+  await page.evaluate(() => { window.mprezi.enterEdit('L'); window.mprezi.editor.commands.setTextSelection(3); });
+  await page.keyboard.type(' x');
+  assert.ok(await until(() => !!document.querySelector('#marksLayer .mk-box[data-id="L"] .mk-sel')), 'the edited paragraph\'s marks are filled');
+  await page.evaluate(() => window.mprezi.exitEdit());
+  await page.click('[data-cmd=marks]');
+  assert.ok(await until(() => !document.querySelector('#marksLayer .mk-box')), 'the eye mode goes off');
+  noErrors('Lektor mód');
+});
+
+test('text styles: space before / after and "no space between same-style paragraphs" reach the boxes (as Doksi\'s paragraph styles)', async () => {
+  const two = { type: 'doc', content: [para('Első').content[0], para('Második').content[0], para('Harmadik').content[0]] };
+  await openNoWait(await makeFile({ ...base([{ id: 's1', template: 'ures', anims: [], objects: [box('B', two, { styleRef: 'body' })] }]), version: 5 }), 'stilus.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'stilus'));
+  await page.click('#bTpl');
+  assert.ok(await until(() => !!document.querySelector('#props .stsp[data-st="body"][data-sp="spaceAfter"]')), 'the style has its spacing settings');
+  await page.evaluate(() => { const i = document.querySelector('#props .stsp[data-st="body"][data-sp="spaceAfter"]'); i.value = '12'; i.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.click('#bTpl');
+  await page.waitForTimeout(300);
+  const pads = () => page.evaluate(() => [...document.querySelectorAll('#stage .obj[data-id="B"] .ProseMirror > p')].map(p => Math.round(parseFloat(getComputedStyle(p).paddingBottom) * 0.75)));
+  assert.deepEqual(await pads(), [12, 12, 0], 'space after every paragraph but the box\'s last');
+  await page.click('#bTpl');
+  assert.ok(await until(() => !!document.querySelector('#props .stctx[data-st="body"]')));
+  await page.click('#props .stctx[data-st="body"]');
+  await page.click('#bTpl'); await page.waitForTimeout(300);
+  assert.deepEqual(await pads(), [0, 0, 0], 'no space between paragraphs of the same style');
+  // a paragraph may say otherwise (the paragraph popup's checkbox)
+  await page.evaluate(() => { window.mprezi.enterEdit('B'); window.mprezi.editor.commands.setTextSelection(2); });
+  await page.evaluate(() => document.querySelector('[data-pop="popPara"]').click()); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.querySelector('#popPara [data-pf="ctx"]').checked), true, 'the popup shows the style\'s setting');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.mprezi.exitEdit());
+  noErrors('style spacing');
+});
+
+test('typing as in Matekos Doksi: Ctrl/⌘+Shift+Space types a no-break space; punctuation stays with its word, drawn or edited', async () => {
+  await openNoWait(await makeFile({ ...base([{ id: 's1', template: 'ures', anims: [], objects: [box('P', para('szó, másik.'))] }]), version: 5 }), 'irasjel.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'irasjel'));
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#stage .obj[data-id="P"] .wj').length), 2, 'a drawn box: a word joiner before , and .');
+  await page.evaluate(() => { window.mprezi.enterEdit('P'); window.mprezi.editor.commands.focus('end'); });
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#stage .obj[data-id="P"] .wj').length), 2, 'the editor: the same');
+  await page.keyboard.press('Control+Shift+Space'); await page.keyboard.type('cm');
+  assert.match(await page.evaluate(() => window.mprezi.editor.getText()), / cm$/);
+  await page.evaluate(() => window.mprezi.exitEdit());
+  noErrors('typing');
 });

@@ -75,7 +75,8 @@
     <div class="grp">
       <button class="tb" data-pop="popFind" data-icon="search" title="Keresés és csere (Ctrl/⌘+F)"></button>
       <button class="tb" data-cmd="spell" data-icon="spell" title="Helyesírás-ellenőrzés (magyar) be / ki"></button>
-      <button class="tb" data-cmd="marks" data-icon="eye" title="Lektor mód: rejtett formázás, térközök, a diáról lelógó szöveg és a diaváltáskor ugró objektumok jelölése"></button>
+      <button class="tb" data-cmd="marks" data-icon="eye" title="Lektor mód: rejtett formázás, behúzások (függő behúzás is), térközök, a stílustól való eltérések, a diáról lelógó szöveg és a diaváltáskor ugró objektumok jelölése"></button>
+      <button class="tb mini" data-pop="popMarks" data-icon="chev" title="Lektor mód: mit mutasson"></button>
       <button class="tb tplonly" data-pop="popPh" data-icon="placeholder" title="Helykitöltő hozzáadása az elrendezéshez"><span class="lbl">Helykitöltő, mező</span></button>
     </div>
     <div class="grp">
@@ -198,6 +199,9 @@
   <div class="psep"></div>
   <div class="prow numstart"><label>Kezdő szám <input type="number" id="numStart" min="0" step="1"></label><button class="btn" id="numStartOk">OK</button></div>
   <div class="psep"></div>
+  <div class="ptitle">Belső lista ugyanabban a sorban <span class="phint" style="display:inline">(pl. 1. a) …)</span></div>
+  <div class="prow nestrow"><button class="pitem" data-nest="lower-alpha">a)</button><select id="nestOther" aria-label="Más számozás"><option value="">más…</option><option value="decimal">1.</option><option value="decimal-paren">1)</option><option value="lower-roman">i.</option><option value="upper-alpha">A.</option><option value="upper-roman">I.</option></select></div>
+  <div class="psep"></div>
   <button class="pitem" data-num="none">Lista megszüntetése</button>
 </div>
 <div class="pop" id="popPara" hidden>
@@ -215,6 +219,7 @@
     <label>Térköz utána (pt)<input type="number" step="1" min="0" data-pf="spaceAfter"></label>
   </div>
   <label class="chk" style="margin-top:8px"><input type="checkbox" data-pf="keepNext"> Együtt a következő bekezdéssel</label>
+  <label class="chk" style="margin-top:4px"><input type="checkbox" data-pf="ctx"> Nincs térköz az azonos stílusú bekezdések (és a listaelemek) között</label>
 </div>
 <div class="pop" id="popTblIns" hidden>
   <button class="pitem" data-tbl="addRowBefore">Sor fölé</button>
@@ -248,6 +253,12 @@
   <div class="ptitle">Képletbarát betűtípusok</div><div id="fontMath"></div>
   <div class="psep"></div>
   <div class="ptitle">Egyéb betűtípusok</div><div id="fontOther"></div>
+</div>
+<div class="pop" id="popMarks" hidden>
+  <div class="ptitle">Lektor mód mutatja</div>
+  <label class="chk mkopt"><input type="checkbox" data-mk="text"><span>Szövegformázás<span class="phint">Szóközök, tabulátorok, sortörések, ¶, eltérő betű</span></span></label>
+  <label class="chk mkopt"><input type="checkbox" data-mk="para"><span>Bekezdésformázás<span class="phint">Behúzások, térközök, sorköz, rejtett cellaszegélyek</span></span></label>
+  <label class="chk mkopt"><input type="checkbox" data-mk="math"><span>Képletek kiemelése<span class="phint">Minden képlet színes háttérrel: ami nincs kiemelve, az nem képlet</span></span></label>
 </div>
 <div class="pop" id="popSpell" hidden><div class="ptitle">Helyesírás: <span id="spellWord"></span></div><div id="spellList"></div><div class="psep"></div><button class="pitem" id="spellAdd">Hozzáadás a szótárhoz</button><button class="pitem" id="spellIgnore">Kihagyás ebben a munkamenetben</button></div>
 <div class="pop ctxmenu" id="ctxMenu" hidden role="menu" aria-label="Helyi menü"></div>

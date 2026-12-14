@@ -10,7 +10,7 @@ export const safeCss = v => typeof v === 'string' && v.length <= 64 && /^[#\w\s(
 /** Keys whose string values are colours (anywhere in the document, TipTap content included). */
 const COLOR_KEY = /colou?r|^fill$|^stroke$|^bg|shade|highlight|^c$/i;
 /** Object properties that must be numbers. */
-const NUM_KEYS = ['x', 'y', 'w', 'h', 'rot', 'size', 'strokeWidth', 'radius', 'fillOpacity', 'strokeOpacity', 'opacity', 'letterSpacing', 'lineHeight',
+const NUM_KEYS = ['x', 'y', 'w', 'h', 'rot', 'size', 'strokeWidth', 'radius', 'fillOpacity', 'strokeOpacity', 'opacity', 'letterSpacing', 'lineHeight', 'spaceBefore', 'spaceAfter',
   'cropL', 'cropT', 'cropR', 'cropB', 'line'];
 const ANIM_NUM = ['dur', 'delay'];
 export const safeId = v => typeof v === 'string' && /^[\w.:-]{1,64}$/.test(v);

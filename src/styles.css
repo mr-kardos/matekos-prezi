@@ -86,30 +86,36 @@ button,input,select,textarea{ font-family:inherit; }
 /* ---------- document content ---------- */
 .ProseMirror{ position:absolute; z-index:2; outline:none; overflow-wrap:break-word; caret-color:#111; white-space:pre-wrap; word-wrap:break-word;
   font-family:var(--doc-font); font-variant-ligatures:none; font-kerning:normal; -webkit-font-smoothing:antialiased; }
-.ProseMirror p,.ProseMirror h1,.ProseMirror h2,.ProseMirror h3{ margin:0; padding:var(--sb,0px) 0 var(--sa,var(--after,6pt)); }
+.ProseMirror p,.ProseMirror h1,.ProseMirror h2,.ProseMirror h3{ margin:0; padding:var(--sb,0px) 0 var(--sa,var(--after,6pt)) var(--pl,0px); }
+.ProseMirror sup,.ProseMirror sub{ font-size:.707em; line-height:0; position:relative; vertical-align:baseline; }
+.ProseMirror sup{ top:-.584em; }
+.ProseMirror sub{ bottom:-.212em; }
 .ProseMirror h1{ font-size:1.75em; line-height:1.2; font-weight:700; --sa:.45em; }
 .ProseMirror h2{ font-size:1.35em; line-height:1.25; font-weight:700; --sb:.5em; --sa:.35em; }
 .ProseMirror h3{ font-size:1.12em; line-height:1.3; font-weight:700; --sb:.4em; --sa:.3em; }
 .ProseMirror .shaded{ background-color:var(--shade); }
 
 .ProseMirror ul,.ProseMirror ol{ margin:0; padding:0; list-style:none; }
-/* list text starts where the next level's symbol stands (0,8 cm after the symbol, like in Matekos Doksi) */
+/* list text starts where the next level's symbol stands (0,8 cm after the symbol) – the list spacing of Matekos Doksi */
 .ProseMirror li{ position:relative; padding-left:var(--gap,0.8cm); }
 .ProseMirror li[data-ghost] > p:first-child{ height:0; padding:0 !important; margin:0 !important; overflow:hidden; }
-/* list items: the same spacing whatever their position or level (it does not change when items move or go) */
 .ProseMirror li > p{ --sa:2pt; }
-.ProseMirror > ul, .ProseMirror > ol{ margin-bottom:max(0px, calc(var(--after,6pt) - 2pt)); }
-/* a list split in two (numbering restarted, another symbol on some items…) still reads as one list */
-.ProseMirror > :is(ul,ol):has(+ :is(ul,ol)){ margin-bottom:0; }
+.ProseMirror li:last-child > p:last-child{ --sa:var(--after,6pt); }
+.ProseMirror li li:last-child > p:last-child{ --sa:2pt; }
+/* a list split in two (numbering restarted, another symbol on some items…) still reads as one list: no end-of-list space */
+.ProseMirror :is(ul,ol):has(+ :is(ul,ol)) > li:last-child > p:last-child{ --sa:2pt; }
 /* the symbol stands in the room before the text (0,8 cm); a symbol wider than that (big letters, "10.") pushes the
    first line's text on, like PowerPoint moves it to the next stop – it never covers the text */
 .lm{ display:inline-flex; justify-content:flex-start; box-sizing:border-box; min-width:var(--gap,0.8cm); padding-right:.3em; margin-left:calc(-1 * var(--gap,0.8cm)); vertical-align:baseline; white-space:nowrap; user-select:none; pointer-events:none; text-indent:0; font-style:normal; font-weight:normal; text-decoration:none; }
 .lm.lm-b{ font-weight:700; }
 .lm img{ vertical-align:-0.1em; }
+.lm.lm-up{ width:0; min-width:0; padding:0; margin-left:0; transform:translateX(calc(-1 * var(--gap,0.8cm) * (var(--up) + 1))); }
+.ProseMirror p.lm-collapsed{ height:0; padding:0 !important; margin:0 !important; overflow:hidden; }
+.ProseMirror p:has(> .imgw.ctr){ text-indent:0; }
 mark{ color:inherit; padding:0; }
 .ProseMirror .tableWrapper{ padding:0 0 var(--after,6pt); overflow-x:auto; }
 .ProseMirror table{ width:100%; border-collapse:collapse; table-layout:fixed; margin:0; }
-.ProseMirror td,.ProseMirror th{ border:.75pt solid #7d8590; padding:3pt 5pt; vertical-align:top; position:relative; min-width:2em; }
+.ProseMirror td,.ProseMirror th{ border:.75pt solid #7d8590; padding:var(--cpv,3pt) var(--cph,5pt); vertical-align:top; position:relative; min-width:2em; }
 .ProseMirror td > p:last-of-type,.ProseMirror th > p:last-of-type{ --sa:0px; }
 .ProseMirror th{ font-weight:700; text-align:left; }
 .ProseMirror .selectedCell::after{ content:''; position:absolute; inset:0; background:var(--selbg); pointer-events:none; z-index:2; }
@@ -327,10 +333,9 @@ code.k{ font:12px ui-monospace, Menlo, Consolas, monospace; background:var(--hov
 
 /* spaces next to mathematical signs in the text: the widths TeX gives them in formulas (src/editor/symbolSpacing.js,
    fonts made in src/symbols.js) – as in Matekos Doksi */
-.msp-rel{ font-family:'MP Space rel'; }
-.msp-bin{ font-family:'MP Space bin'; }
-.msp-op{ font-family:'MP Space op'; }
-/* signs typed without a space beside them ("a=1", "3x+2"): the room TeX gives them in a formula, as a margin –
-   5/18 em beside a relation, 4/18 em beside a binary operation (of the formulas' em: --mk, set when the signs are made) */
-.msg-l-rel{ margin-left:calc(var(--mk, .97) * 5em / 18); } .msg-r-rel{ margin-right:calc(var(--mk, .97) * 5em / 18); }
-.msg-l-bin{ margin-left:calc(var(--mk, .97) * 4em / 18); } .msg-r-bin{ margin-right:calc(var(--mk, .97) * 4em / 18); }
+.ProseMirror .msp-rel{ font-family:'MP Space rel', var(--doc-font); line-height:0; vertical-align:baseline; }
+.ProseMirror .msp-bin{ font-family:'MP Space bin', var(--doc-font); line-height:0; vertical-align:baseline; }
+.ProseMirror .msp-op{ font-family:'MP Space op', var(--doc-font); line-height:0; vertical-align:baseline; }
+/* signs typed without a space beside them ("a=1", "3x+2"): the room TeX gives them in a formula, as an inline margin
+   (src/editor/symbolSpacing.js) – and punctuation glued to the word or formula before it (an invisible word joiner) */
+.ProseMirror .shy, .ProseMirror .wj{ user-select:none; pointer-events:none; }

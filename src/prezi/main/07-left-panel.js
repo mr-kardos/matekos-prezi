@@ -143,7 +143,7 @@ function renderTemplateList() {
   $('#tClose').onclick = closeTemplateBuilder;
   $('#slidesX').onclick = () => slidesVisible(false);
   $('#lAdd').onclick = () => { if (editing) exitEdit(); const k = 'l' + uid(); doc.templates[k] = {name: 'Új dia', ownBg: false, background: null, bgColor: '#ffffff', showMaster: true,
-    objects: [ph('title', 60, 40, 1160, 33, '#2f5d8a', true, 'left', TITLE_PROMPT)]}; tcur = k; setSel([]); commit(); };
+    objects: [{...ph('title', 60, 40, 1160, 33, '#2f5d8a', true, 'left', TITLE_PROMPT), ...styleSpacing(stylesOf().title)}]}; tcur = k; setSel([]); commit(); };
   $('#lDup') && ($('#lDup').onclick = () => { if (editing) exitEdit(); const k = 'l' + uid(), c = clone(doc.templates[tcur]); c.name += ' (másolat)'; c.objects.forEach(o => o.id = uid());
     doc.templates[k] = c; tcur = k; setSel([]); commit(); });
   $('#lDel') && ($('#lDel').onclick = async () => {

@@ -11,7 +11,7 @@ function tplMedia(t) {
 async function packTemplate(name, t) {
   const z = new JSZip(), files = {};
   for (const k of tplMedia(t)) { const m = media[k]?.match(/^data:([^;]+);base64,(.*)$/); if (!m) continue; const fn = `media/${k}.${EXT[m[1]] ?? 'bin'}`; z.file(fn, m[2], {base64: true, compression: 'STORE'}); files[k] = fn; }
-  z.file('manifest.json', JSON.stringify({format: 'mprezi', version: doc.version || 4, size: {w: W, h: H}, app: 'matekos-prezi-sablon', name, ...t, slides: [], media: files}, null, 1));
+  z.file('manifest.json', JSON.stringify({format: 'mprezi', version: doc.version || 5, size: {w: W, h: H}, app: 'matekos-prezi-sablon', name, ...t, slides: [], media: files}, null, 1));
   return z.generateAsync({type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE'});
 }
 async function readTemplate(buf) {
@@ -101,8 +101,8 @@ async function applyPreset(key) {
 function blankDoc() {
   media = {bg1: makeBackground()};
   const p = PRESETS.ures.build();
-  doc = {format: 'mprezi', version: 4, size: {w: W, h: H}, font: activeMathFont() || DEFAULT_FONT, templateName: PRESETS.ures.label,
-    styles: {...defaultStyles(), ...p.styles}, master: p.master, templates: p.templates, slides: [], paraGap: 0};
+  doc = {format: 'mprezi', version: 5, size: {w: W, h: H}, font: activeMathFont() || DEFAULT_FONT, templateName: PRESETS.ures.label,
+    styles: {...defaultStyles(), ...p.styles}, master: p.master, templates: p.templates, slides: []};
 }
 function demoDoc() {
   blankDoc();

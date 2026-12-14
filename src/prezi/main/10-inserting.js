@@ -22,8 +22,8 @@ function addText() {
   if (editing) exitEdit();
   const st = stylesOf().body;
   const o = addObject({type: 'text', name: nextName('Szöveg'), w: 620, size: st.size, color: st.color, bold: st.bold || undefined, italic: st.italic || undefined,
-    underline: st.underline || undefined, font: st.font || undefined,
-    align: 'left', styleRef: 'body', doc: emptyDoc()});
+    underline: st.underline || undefined, font: st.font || undefined, letterSpacing: st.letterSpacing || undefined, ...styleSpacing(st),
+    align: st.align || 'left', styleRef: 'body', doc: emptyDoc()});
   renderAll(); enterEdit(o.id);
 }
 function addTable(rows, cols) {

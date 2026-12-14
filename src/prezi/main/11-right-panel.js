@@ -91,7 +91,11 @@ function renderProps() {
         ${famSel(k, st[k].font)}</div>
       <div class="stctl st2"><label title="Sorköz">Sorköz <input type="number" class="stline" data-st="${k}" min="0.8" max="3" step="0.05" value="${st[k].line ?? 1.25}"></label>
         <label title="Betűköz (pt)">Betűköz <input type="number" class="stls" data-st="${k}" min="-3" max="10" step="0.1" value="${st[k].letterSpacing ?? 0}"></label>
-        <span class="stalign">${[['left', 'alignL', 'Balra'], ['center', 'alignC', 'Középre'], ['right', 'alignR', 'Jobbra'], ['justify', 'alignJ', 'Sorkizárt']].map(([v, ic, t]) => `<button class="tb${(st[k].align || 'left') === v ? ' on' : ''}" data-stal="${v}" data-st="${k}" title="${t}">${svgIcon(ic)}</button>`).join('')}</span></div></div>`;
+        <span class="stalign">${[['left', 'alignL', 'Balra'], ['center', 'alignC', 'Középre'], ['right', 'alignR', 'Jobbra'], ['justify', 'alignJ', 'Sorkizárt']].map(([v, ic, t]) => `<button class="tb${(st[k].align || 'left') === v ? ' on' : ''}" data-stal="${v}" data-st="${k}" title="${t}">${svgIcon(ic)}</button>`).join('')}</span></div>
+      <div class="stctl st2"><label title="Térköz a bekezdések előtt (pt)">Térköz előtte <input type="number" class="stsp" data-sp="spaceBefore" data-st="${k}" min="0" max="72" step="1" value="${+st[k].spaceBefore || 0}"></label>
+        <label title="Térköz a bekezdések után (pt)">utána <input type="number" class="stsp" data-sp="spaceAfter" data-st="${k}" min="0" max="72" step="1" value="${+st[k].spaceAfter || 0}"></label><span class="unit">pt</span></div>
+      <label class="chk stchk"><input type="checkbox" class="stctx" data-st="${k}" ${st[k].contextual ? 'checked' : ''}> Nincs térköz az azonos stílusú bekezdések között</label>
+      ${k === 'body' ? `<label class="chk stchk"><input type="checkbox" id="stListCtx" ${st.body.listCtx !== false ? 'checked' : ''}> Nincs térköz a listaelemek között</label>` : ''}</div>`;
     h += `<section><div class="fgrid">${fld('Alap betűtípus (szöveg és képletek)', `<select id="pBaseFont">${Object.entries(FONT_SETS).map(([k2, f]) => `<option value="${k2}" ${k2 === (doc.font || DEFAULT_FONT) ? 'selected' : ''}>${f.label}</option>`).join('')}</select>`, true)}</div>
       <div class="phint">Az új szövegdobozok és a képletek ezt használják. Csak képletbarát betűtípus lehet.</div></section>`;
     h += section('styles', 'Szövegstílusok', row('title', 'Címek', 'cím-helykitöltők') + row('subtitle', 'Alcímek', 'alcím-helykitöltők') + row('body', 'Szöveg', 'szöveg-helykitöltők, új szövegdobozok')
@@ -127,6 +131,9 @@ function bindProps(o) {
   props.querySelectorAll('.stline').forEach(inp => inp.onchange = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (v >= 0.8 && v <= 3) applyStyle(inp.dataset.st, {line: Math.round(v * 100) / 100}); });
   props.querySelectorAll('.stls').forEach(inp => inp.onchange = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (isFinite(v)) applyStyle(inp.dataset.st, {letterSpacing: Math.round(v * 10) / 10}); });
   props.querySelectorAll('[data-stal]').forEach(b => b.onclick = () => applyStyle(b.dataset.st, {align: b.dataset.stal}));
+  props.querySelectorAll('.stsp').forEach(inp => inp.onchange = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (v >= 0 && v <= 72) applyStyle(inp.dataset.st, {[inp.dataset.sp]: Math.round(v * 10) / 10}); });
+  props.querySelectorAll('.stctx').forEach(c => c.onchange = () => applyStyle(c.dataset.st, {contextual: c.checked}));
+  on('stListCtx', 'change', e => { stylesOf().body.listCtx = e.target.checked; applyListCtx(); commit(); });
   $('#tplToFile')?.addEventListener('click', templateToFile);
   $('#tplFromFile')?.addEventListener('click', () => templateFromFile());
   $('#tplUpdate')?.addEventListener('click', templateUpdateFile);

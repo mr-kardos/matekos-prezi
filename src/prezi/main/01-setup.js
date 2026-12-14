@@ -1,7 +1,7 @@
 import '../styles.css';
 import './prezi.css';
 import JSZip from 'jszip';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { startMathJax, renderInto, mathReady, activeMathFont, mathStyleOf, mathFailed, mathGlyphs } from '../math.js';
 import { setSymbolGlyphs, SYM_FORCE } from '../symbols.js';
@@ -18,7 +18,7 @@ import { W, H, uid, clone, emptyDoc, textDoc, tableDoc, T, M, isEmptyText, block
   newSlide as makeSlide, syncPlaceholders as syncPh, migrate,
   flatObjects, findObject, parentGroup, bounds, fitGroup, moveObject, scaleFrom } from './model.js';
 import { renderStatic, pieceEls, mountEditor, setTextHooks, mathPending, docReadable, UNREADABLE_MSG } from './textview.js';
-import { drawMarks, setCellFilter } from '../marks.js';
+import { drawMarks, updateBlockMarks, setCellFilter } from '../marks.js';
 import { checkForUpdate, openLink, APP_VERSION } from '../updates.js';
 import { loadSpell, wordOk, spellReady, suggestions, addToDictionary, ignoreWord, WORD } from '../spell.js';
 import { buildPptx, buildPdf, slideCanvas, setMediaLookup, exportIssues } from './export.js';
@@ -63,9 +63,16 @@ const newSlide = t => makeSlide(doc, t);
 const syncPlaceholders = s => syncPh(doc, s);
 
 /** Text styles of the template: headlines (title placeholders) and normal text (body/subtitle placeholders, new text boxes). */
-const defaultStyles = () => ({title: {size: 44, color: '#2f5d8a', bold: true, italic: false, underline: false, font: null},
-  subtitle: {size: 29.33, color: '#4a5866', bold: false, italic: false, underline: false, font: null},
-  body: {size: 29.33, color: '#1a1a1a', bold: false, italic: false, underline: false, font: null}});
+/** Paragraph spacing of a style, as Matekos Doksi's paragraph styles have it: line spacing, space before / after (pt),
+ *  no space between paragraphs of the same style (contextual); the Szöveg style also says whether list items have
+ *  space between them (listCtx: none, as Doksi's lists.contextual). */
+const SPACING = {line: 1.25, spaceBefore: 0, spaceAfter: 0, contextual: false};
+const defaultStyles = () => ({title: {size: 44, color: '#2f5d8a', bold: true, italic: false, underline: false, font: null, ...SPACING},
+  subtitle: {size: 29.33, color: '#4a5866', bold: false, italic: false, underline: false, font: null, ...SPACING},
+  body: {size: 29.33, color: '#1a1a1a', bold: false, italic: false, underline: false, font: null, ...SPACING, listCtx: true}});
+/** What a new box of a style gets from it (besides size, colour, font…): its paragraph spacing. */
+const styleSpacing = st => ({spaceBefore: +st.spaceBefore || undefined, spaceAfter: +st.spaceAfter || undefined, ctx: st.contextual || undefined,
+  lineHeight: st.line && st.line !== 1.25 ? st.line : undefined});
 const stylesOf = () => { const d = defaultStyles(); doc.styles = {...d, ...(doc.styles || {})}; for (const k in d) doc.styles[k] = {...d[k], ...doc.styles[k]}; return doc.styles; };
 const roleOf = o => o.placeholder ? (o.placeholder.startsWith('title') ? 'title' : o.placeholder.startsWith('subtitle') ? 'subtitle' : 'body') : (o.styleRef || null);
 function applyStyle(kind, changes) {
@@ -76,6 +83,9 @@ function applyStyle(kind, changes) {
     if ('size' in changes) o.size = o.placeholder ? Math.round(o.size * k * 100) / 100 : nw.size;
     for (const key of ['color', 'bold', 'italic', 'underline']) if (key in changes) o[key] = nw[key] || undefined;
     if ('line' in changes) o.lineHeight = nw.line && nw.line !== 1.25 ? nw.line : undefined;
+    if ('spaceBefore' in changes) o.spaceBefore = +nw.spaceBefore || undefined;
+    if ('spaceAfter' in changes) o.spaceAfter = +nw.spaceAfter || undefined;
+    if ('contextual' in changes) o.ctx = nw.contextual || undefined;
     if ('letterSpacing' in changes) o.letterSpacing = nw.letterSpacing || undefined;
     if ('align' in changes) o.align = nw.align || 'left';
     if ('font' in changes) o.font = nw.font || undefined;

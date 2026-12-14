@@ -1,7 +1,7 @@
 /* ================================================================== selection frame + animation badges */
 const HANDLES_FULL = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], HANDLES_W = ['nw', 'ne', 'e', 'se', 'sw', 'w'];
 function drawSelection() {
-  drawComments(); drawKept(); drawMarksSoon(); drawSpellSoon(150);
+  drawComments(); drawKept(); drawMarksSoon(editing ? 140 : 0); drawSpellSoon(150);
   // a selected table shows its invisible borders (red dashed)
   stage.querySelectorAll('.obj.table.tblsel').forEach(x => x.classList.remove('tblsel'));
   for (const id of selIds) stage.querySelector(`.obj.table[data-id="${id}"]`)?.classList.add('tblsel');

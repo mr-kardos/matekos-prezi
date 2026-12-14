@@ -8,6 +8,8 @@ function usedMedia() {
   if (doc.customTpl?.data) for (const k of tplMedia(doc.customTpl.data)) keys.add(k);
   return [...keys];
 }
+/** The release that brings Doksi's paragraph spacing (version 5 files). */
+const SPACING_VERSION = '1.7.0';
 async function packMprezi() {
   const z = new JSZip(), files = {};
   for (const k of usedMedia()) {
@@ -18,6 +20,8 @@ async function packMprezi() {
   // the file says which version it needs, so a newer file is not shown wrongly without a word
   // a file that already needed a newer version keeps saying so (this version may not know everything in it)
   let needs = doc.slides.some(sl => sl.anims.some(x => x.byParagraph === 'deep' || Array.isArray(x.pieces) || x.pre)) ? '1.5.8' : null;
+  // Doksi's paragraph spacing (version 5): older versions would draw it wrongly – said from the release that brings it
+  if (doc.version >= 5 && !versionNewer(SPACING_VERSION, APP_VERSION) && (!needs || versionNewer(SPACING_VERSION, needs))) needs = SPACING_VERSION;
   if (doc.minVersion && (!needs || versionNewer(doc.minVersion, needs))) needs = doc.minVersion;
   const {minVersion: _old, ...plain} = doc;
   z.file('manifest.json', JSON.stringify({...plain, app: 'matekos-prezi', ...(needs ? {minVersion: needs} : {}), media: files}, null, 1));
@@ -335,11 +339,13 @@ async function importPowerPoint(given) {
     const {importPptx, placeContent} = await import('./importPptx.js');
     const r = await importPptx(f.data, {onProgress: m => busy(m)});
     if (!r.doc.slides.length) throw new Error('nem találtam diát');
-    document.documentElement.style.setProperty('--para-gap', PARA_GAP_OLD + 'em');   // the boxes are laid out as before (renderAll sets it back)
+    // the boxes are laid out with the space after their paragraphs they will keep (0.3 em of their size, as before)
+    for (const g of [r.doc.master, ...Object.values(r.doc.templates || {}), ...r.doc.slides].filter(Boolean)) for (const o of flatObjects(g.objects || [])) if ((o.type === 'text' || o.type === 'table') && o.spaceAfter == null) o.spaceAfter = Math.round(0.3 * (+o.size || 29.33) * PT * 10) / 10;
+    document.documentElement.removeAttribute('data-lctx');   // list items 2 pt apart, as before (renderAll sets it back)
     await placeContent(r.doc, {renderText: renderForImport, measureMath, onProgress: m => busy(m), textJSON: r.textJSON, boxStyle: r.boxStyle, report: r.report});
     const d = r.doc;
-    d.font = doc.font || DEFAULT_FONT; d.styles = defaultStyles(); d.title = f.name.replace(/\.pptx$/i, '');
-    d.paraGap = PARA_GAP_OLD;                     // laid out (placeContent above) with the gap of before: kept
+    d.font = doc.font || DEFAULT_FONT; d.styles = defaultStyles(); d.styles.body.listCtx = false; d.title = f.name.replace(/\.pptx$/i, '');
+    d.version = 5;                                 // the spacing is already the new one (nothing to convert)
     for (const s_ of d.slides) { const ids = new Set(flatObjects(s_.objects).map(o => o.id)); s_.anims = (s_.anims || []).filter(a => ids.has(a.target)); if (!s_.transition) delete s_.transition; }
     if (!Object.keys(d.templates).length) d.templates = PRESETS.ures.build().templates;
     for (const s_ of d.slides) if (!d.templates[s_.template]) s_.template = Object.keys(d.templates)[0];
@@ -352,7 +358,7 @@ async function importPowerPoint(given) {
     if (rep_.skipped.length) { const c = {}; for (const x of rep_.skipped) c[x.what] = (c[x.what] || 0) + 1; lines.push('Kihagyva / egyszerűsítve: ' + Object.entries(c).map(([w, n]) => `${w} ×${n}`).join(', ') + '.'); }
     lines.push('Az eredeti PowerPoint-fájl nem változott. Mentéskor új .mprezi fájl készül.');
     showReport('PowerPoint importálása kész', lines);
-  } catch (e) { console.error(e); busy(''); applyParaGap(); toast('Az importálás nem sikerült: ' + errText(e)); }
+  } catch (e) { console.error(e); busy(''); applyListCtx(); toast('Az importálás nem sikerült: ' + errText(e)); }
 }
 let editedNow = false;                 // changes made since the app started (a restored draft alone does not count)
 /** Unsaved changes when the window is closed: save / quit without saving / stay. */

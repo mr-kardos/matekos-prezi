@@ -84,8 +84,8 @@ const COMMANDS = {
   alignLeft: () => setAlign('left'), alignCenter: () => setAlign('center'), alignRight: () => setAlign('right'), alignJustify: () => setAlign('justify'),
   bulletList: () => listCmd('bulletList'), orderedList: () => listCmd('orderedList'),
   // in a list the buttons do exactly what Tab / Shift+Tab do
-  indent: () => withEditor(c => { if (!ed.isActive('listItem')) c.shiftIndent(0.8).run(); else if (!changeListLevel(ed.view, 1)) c.sinkListItem('listItem').run(); }),
-  outdent: () => withEditor(c => { if (!ed.isActive('listItem')) c.shiftIndent(-0.8).run(); else if (!changeListLevel(ed.view, -1)) c.liftListItem('listItem').run(); }),
+  indent: () => withEditor(c => { if (!ed.isActive('listItem')) c.shiftIndent(0.8).run(); else { changeListLevel(ed.view, 1); ed.view.focus(); } }),     // as in Matekos Doksi
+  outdent: () => withEditor(c => { if (!ed.isActive('listItem')) c.shiftIndent(-0.8).run(); else { changeListLevel(ed.view, -1); ed.view.focus(); } }),
   text: addText, math: () => openMath(null, null), image: () => pickImage(null), video: () => insertVideo(),
   rect: () => addShape('rect'), ellipse: () => addShape('ellipse'), triangle: () => addShape('triangle'), arrow: () => addShape('arrow'), line: () => addShape('line'),
   painter: () => {
@@ -152,7 +152,7 @@ $('#sizeIn').addEventListener('change', e => setSize(e.target.value));
 $('#sizeIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setSize(e.target.value); } });
 
 function updateRibbon() {
-  drawMarksSoon();
+  drawMarksSoon(editing ? 140 : 0);
   const o = selObj() || multiTexts()[0] || null, edit = inEdit();     // several selected: the text buttons show the first text box
   for (const b of $$('[data-k]', ribbon)) {
     const k = b.dataset.k; b.disabled = k === 'any' ? !selIds.length : k === 'text' ? !isTextLike(o) || !!o.locked : !isShape(o) || !!o.locked;
@@ -427,7 +427,27 @@ $('#bulPicOk').addEventListener('click', () => {
   const url = bulPicPending || a.bulletImage; if (!url) return;
   closePops(); setBullet({bulletImage: url, bulletChar: '', bulletSize: +$('#bulPicSize').value || 0.9}); bulPicPending = null; $('#bulPicPrev').innerHTML = '';
 });
+/** "1. a) …": the current line becomes the first item of a list inside the current item, on the same line (as in Matekos Doksi). */
+function nestSameLine(numStyle) {
+  withEditor(() => {
+    const st = ed.state, {$from} = st.selection;
+    let d = $from.depth; while (d > 0 && $from.node(d).type.name !== 'listItem') d--;
+    if (d <= 0) { ed.chain().focus().toggleOrderedList().updateAttributes('orderedList', {numStyle}).run(); return; }
+    const li = $from.node(d), liPos = $from.before(d), i = $from.index(d), S = st.schema.nodes;
+    const kids = []; li.forEach(c => kids.push(c));
+    const inner = S.orderedList.create({numStyle, start: 1}, [S.listItem.create(null, kids.slice(i))]);
+    const content = i === 0 ? [S.paragraph.create(), inner] : [...kids.slice(0, i), inner];
+    const tr = st.tr.replaceWith(liPos, liPos + li.nodeSize, S.listItem.create({...li.attrs, sameLine: i === 0}, content));
+    // cursor: same place, now inside the inner list
+    const off = $from.pos - $from.start(d + 1);
+    const target = liPos + 1 + (i === 0 ? 2 : kids.slice(0, i).reduce((x, n) => x + n.nodeSize, 0)) + 1 + 1 + 1 + off;
+    try { tr.setSelection(TextSelection.create(tr.doc, Math.min(target, tr.doc.content.size))); } catch (e) { /* keep */ }
+    ed.view.dispatch(tr.scrollIntoView()); ed.view.focus();
+  });
+}
+$('#nestOther').addEventListener('change', e => { const v = e.target.value; e.target.value = ''; if (v) { closePops(); nestSameLine(v); } });
 $('#popNum').addEventListener('click', e => {
+  const n = e.target.closest('[data-nest]'); if (n) { closePops(); nestSameLine(n.dataset.nest); return; }
   const b = e.target.closest('[data-num]'); if (!b) return; closePops();
   if (b.dataset.num === 'none') { withEditor(c => { if (ed.isActive('orderedList')) c.toggleOrderedList(); c.run(); }); return; }
   applyListAttrs('orderedList', {numStyle: b.dataset.num});
@@ -472,52 +492,69 @@ $('#tabRightMargin').addEventListener('click', () => {     // a right tab exactl
 $('#tabList').addEventListener('click', e => { const b = e.target.closest('[data-deltab]'); if (!b) return; const t = curTabs(); t.splice(+b.dataset.deltab, 1); setTabs(t); });
 $('#popBorders').onopen = () => { const bw = ed ? (ed.getAttributes('tableCell').borderWidth ?? ed.getAttributes('tableHeader').borderWidth ?? '') : '';
   for (const b of $$('#popBorders [data-bw]')) b.classList.toggle('on', String(b.dataset.bw) === String(bw ?? '')); };
+/* paragraph: indents, first line / hanging, spacing – as in Matekos Doksi; a text box is like a paragraph style there
+   (its own space before / after and "no space between paragraphs of the same style": the box's text style) */
+const boxStyle = () => { const o = selObj() || {}; return {indentLeft: 0, indentRight: 0, firstLine: 0, spaceBefore: +o.spaceBefore || 0, spaceAfter: +o.spaceAfter || 0, contextual: !!o.ctx}; };
 $('#popPara').onopen = () => {
   lineOpen();
-  const a = ed ? (ed.isActive('heading') ? ed.getAttributes('heading') : ed.getAttributes('paragraph')) : {};
-  // a paragraph without a space of its own shows the space really drawn (the presentation's default) – as Lektor mód does
-  let drawn = {};
-  try {
-    const at = ed.view.domAtPos(ed.state.selection.from), el = (at.node.nodeType === 1 ? at.node : at.node.parentElement).closest('p, h1, h2, h3');
-    if (el) { const cs = getComputedStyle(el), pt = v => Math.round((parseFloat(v) || 0) * PT * 10) / 10; drawn = {spaceBefore: pt(cs.paddingTop), spaceAfter: pt(cs.paddingBottom)}; }
-  } catch (e) { drawn = {}; }
-  for (const inp of $$('#popPara [data-pf]')) { const k = inp.dataset.pf; if (inp.type === 'checkbox') inp.checked = !!a[k]; else inp.value = a[k] ?? drawn[k] ?? (k === 'lineHeight' ? 1.25 : 0); }
-  let hang = a.hang || (a.firstLine < 0 ? -a.firstLine : 0);
-  // in a list: the hanging indent is the room after the symbol (as wide as the list's widest symbol needs)
-  const L = inEdit() && ed.isActive('listItem') ? listDomAtCursor() : null;
-  if (L) hang = Math.round((gapCmOf(L) + (+a.hang || 0)) * 100) / 100;
-  $('#pfFirstKind').value = hang ? 'hang' : a.firstLine > 0 ? 'first' : 'none';
-  $('#pfFirstVal').value = hang ? String(hang) : (a.firstLine || '');
-  $('#pfFirstVal').title = L ? 'A listajel utáni hely (a szöveg minden sora innen indul); legalább akkora, amekkora a lista legszélesebb jelének kell.' : '';
+  // a selected box that is not being edited: what its first paragraph has (a change goes to all of them: withEditor)
+  const first = !ed && (selObj()?.doc?.content || []).find(b => b.type === 'paragraph' || b.type === 'heading');
+  const a = ed ? (ed.isActive('heading') ? ed.getAttributes('heading') : ed.getAttributes('paragraph')) : (first?.attrs || {});
+  const inList = !!ed && ed.isActive('listItem'), bs = boxStyle();
+  for (const inp of $$('#popPara [data-pf]')) {
+    const k = inp.dataset.pf;
+    if (k === 'ctx') inp.checked = a.ctx ?? (inList ? stylesOf().body.listCtx !== false : bs.contextual);
+    else if (inp.type === 'checkbox') inp.checked = !!a[k];
+    else {      // the value in effect: set on the paragraph, or the box's (never an empty box)
+      const st = inList && !ed.isActive('heading') ? {...bs, indentLeft: 0, firstLine: 0} : bs;
+      inp.value = a[k] ?? (st[k] ?? 0);
+    }
+  }
+  const lst = ed && listAroundAny(ed.state);
+  // a list item always hangs: the room of its symbol (as wide as the list's widest symbol needs) – shown with its value
+  let listHang = 0;
+  if (lst && inList) {
+    let room = +lst.node.attrs.gap || 0;
+    try { const el = ed.view.nodeDOM(lst.pos), px = el && parseFloat(getComputedStyle(el).getPropertyValue('--gap')); if (px > 0) room = Math.max(room, px / (96 / 2.54)); } catch (e) { /* the setting only */ }
+    listHang = Math.round(((room || 0.8) + (+a.hang || 0)) * 100) / 100;
+  }
+  const hang = listHang || (lst && lst.node.attrs.gap) || a.hang || (a.firstLine < 0 ? -a.firstLine : 0);
+  const fl = a.firstLine ?? 0;
+  const hang2 = hang || (fl < 0 ? -fl : 0);
+  $('#pfFirstKind').value = hang2 ? 'hang' : fl > 0 ? 'first' : 'none';
+  $('#pfFirstVal').value = hang2 || (fl > 0 ? fl : 0);
 };
-/** The innermost list around the cursor: {dom, pos, node}. */
-function listDomAtCursor() {
-  const {$from} = ed.state.selection;
-  for (let d = $from.depth; d > 0; d--) { const n = $from.node(d); if (n.type.name === 'bulletList' || n.type.name === 'orderedList') { const pos = $from.before(d); return {dom: ed.view.nodeDOM(pos), pos, node: n}; } }
+/** The outermost list around the cursor. */
+function listAroundAny(state) {
+  const $f = state.selection.$from;
+  for (let d = 1; d <= $f.depth; d++) if (/List$/.test($f.node(d).type.name)) return {node: $f.node(d), pos: $f.before(d)};
   return null;
 }
-const gapCmOf = L => { const v = getComputedStyle(L.dom).getPropertyValue('--gap').trim(); const n = parseFloat(v) || 0; return v.endsWith('cm') ? n : n / (96 / 2.54); };
 function applyFirstLine() {
   const kind = $('#pfFirstKind').value, v = Math.max(0, parseFloat(String($('#pfFirstVal').value).replace(',', '.')) || 0);
-  // in a list, a hanging indent is the list's room after the symbol (for the whole list, every line)
-  if (inEdit() && ed.isActive('listItem') && kind !== 'first') {
-    const L = listDomAtCursor(); if (!L) return;
-    const tr = ed.state.tr.setNodeMarkup(L.pos, undefined, {...L.node.attrs, gap: kind === 'none' || !v ? null : Math.round(v * 100) / 100});
-    ed.state.doc.nodesBetween(L.pos, L.pos + L.node.nodeSize, (n, pos) => { if ((n.type.name === 'paragraph' || n.type.name === 'heading') && n.attrs.hang) tr.setNodeMarkup(pos, undefined, {...n.attrs, hang: null}); });
-    ed.view.dispatch(tr); setTimeout(() => $('#popPara').onopen?.(), 80); return;
-  }
   withEditor(() => {
-    const {state} = ed, tr = state.tr, {from, to} = state.selection;
+    const {state} = ed, tr = state.tr;
+    const outer = listAroundAny(state);
+    if (outer && (kind === 'hang' || (outer.node.attrs.gap && kind === 'none'))) {
+      // a list: the same symbol-to-text gap on every level; the inner symbols stand where the outer text starts
+      tr.setNodeMarkup(outer.pos, undefined, {...outer.node.attrs, gap: kind === 'hang' && v ? v : null});
+      outer.node.descendants((n, rel) => { if (n.type.name === 'paragraph' && (n.attrs.hang || n.attrs.firstLine)) tr.setNodeMarkup(outer.pos + 1 + rel, undefined, {...n.attrs, hang: null, firstLine: null}); });
+      ed.view.dispatch(tr); return;
+    }
+    let {from, to} = state.selection;
+    if (kind === 'hang') {             // in a list: every level of the whole list gets the same hanging indent
+      const $f = state.doc.resolve(from);
+      for (let d = 1; d <= $f.depth; d++) if (/List$/.test($f.node(d).type.name)) { from = $f.before(d); to = from + $f.node(d).nodeSize; break; }
+    }
     state.doc.nodesBetween(from, to, (n, pos) => {
       if (n.type.name !== 'paragraph' && n.type.name !== 'heading') return;
-      const inList = state.doc.resolve(pos).parent.type.name === 'listItem', a = n.attrs;
-      const oldHang = a.firstLine < 0 ? -a.firstLine : 0, base = Math.max(0, (a.indentLeft || 0) - oldHang) || null;
+      const inList = state.doc.resolve(pos).parent.type.name === 'listItem', at = n.attrs;
       let na;
-      if (kind === 'none' || !v) na = {firstLine: null, hang: null, indentLeft: base};
-      else if (kind === 'first') na = {firstLine: v, hang: null, indentLeft: base};
-      else if (inList && n.type.name === 'paragraph') na = {hang: v, firstLine: null, indentLeft: base};   // list: more room after the symbol
-      else na = {firstLine: -v, hang: null, indentLeft: (base || 0) + v};
-      tr.setNodeMarkup(pos, undefined, {...a, ...na});
+      if (kind === 'none' || !v) na = {firstLine: null, hang: null};
+      else if (kind === 'first') na = {firstLine: v, hang: null};
+      else if (inList && n.type.name === 'paragraph') na = {hang: v, firstLine: null};   // list: more room after the symbol
+      else na = {firstLine: -v, hang: null};
+      tr.setNodeMarkup(pos, undefined, {...at, ...na});
     });
     ed.view.dispatch(tr);
   });
@@ -543,6 +580,7 @@ $('#popPh').addEventListener('click', e => {
   while (L.objects.some(o => o.placeholder === key)) key = b.dataset.ph + n++;
   const def = {title: [60, 40, 1160, 33, '#2f5d8a', true, TITLE_PROMPT], subtitle: [240, 380, 800, 22, '#4a5866', false, 'Alcím'], body: [60, 150, 1160, 22, '#1a1a1a', false, 'Szöveg']}[b.dataset.ph];
   const o = ph(key, def[0], def[1] + (n > 2 ? 40 : 0), def[2], def[3], def[4], def[5], 'left', def[6]);
+  Object.assign(o, styleSpacing(stylesOf()[b.dataset.ph]));
   L.objects.push(o); setSel([o.id]); commit();
 });
 $('#bTpl').onclick = () => { if (cmtMode) commentsOn(false); mode === 'template' ? closeTemplateBuilder() : openTemplateBuilder(); };

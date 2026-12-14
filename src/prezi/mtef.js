@@ -8,12 +8,14 @@ import CFB from 'cfb';
 import { PUA } from './mtefpua.js';
 
 /* ---------- byte reader ---------- */
+const MAX_DEPTH = 64;
 class Reader {
   constructor(u8) { this.b = u8; this.p = 0; }
   get end() { return this.p >= this.b.length; }
   u8() { if (this.p >= this.b.length) throw new Error('MTEF: unexpected end'); return this.b[this.p++]; }
-  u16() { const v = this.b[this.p] | (this.b[this.p + 1] << 8); this.p += 2; return v; }
+  u16() { if (this.p + 2 > this.b.length) throw new Error('MTEF: unexpected end'); const v = this.b[this.p] | (this.b[this.p + 1] << 8); this.p += 2; return v; }
   i16() { const v = this.u16(); return v > 0x7fff ? v - 0x10000 : v; }
+  skip(n) { if (n < 0 || this.p + n > this.b.length) throw new Error('MTEF: unexpected end'); this.p += n; }
   str() { let s = ''; for (let c = this.u8(); c; c = this.u8()) s += String.fromCharCode(c); return s; }
   peek() { return this.b[this.p]; }
 }
@@ -32,19 +34,20 @@ function dims(r, count) {            // nibble-coded dimension arrays (EQN_PREFS
   }
 }
 /** Read one object list (until END) of MTEF 5. Returns nodes. */
-function list5(r, stopAtEnd = true) {
+function list5(r, stopAtEnd = true, depth = 0) {
+  if (depth > MAX_DEPTH) throw new Error('MTEF: nesting too deep');
   const out = [];
   while (!r.end) {
     const tag = r.u8();
     if (tag === R.END) { if (stopAtEnd) return out; continue; }
-    if (tag >= 100) { const n = r.u8(); r.p += n; continue; }          // future records: length + data
+    if (tag >= 100) { const n = r.u8(); r.skip(n); continue; }          // future records: length + data
     switch (tag) {
       case R.LINE: {
         const o = r.u8();
         if (o & 0x08) nudge5(r);
-        if (o & 0x04) r.u8();                                       // line spacing
+        if (o & 0x04) r.u16();                                      // line spacing (16-bit integer)
         if (o & 0x02) { if (r.peek() === R.RULER) r.u8(); ruler(r); }
-        out.push({t: 'line', kids: o & 0x01 ? [] : list5(r)});
+        out.push({t: 'line', kids: o & 0x01 ? [] : list5(r, true, depth + 1)});
         break;
       }
       case R.CHAR: {
@@ -56,7 +59,7 @@ function list5(r, stopAtEnd = true) {
         if (o & 0x04) { const c8 = r.u8(); if (code == null) code = c8; }
         if (o & 0x10) { const c16 = r.u16(); if (code == null) code = c16; }
         const ch = {t: 'char', tf, code, emb: []};
-        if (o & 0x01) ch.emb = list5(r).filter(n => n.t === 'embell').map(n => n.e);
+        if (o & 0x01) ch.emb = list5(r, true, depth + 1).filter(n => n.t === 'embell').map(n => n.e);
         out.push(ch);
         break;
       }
@@ -66,7 +69,7 @@ function list5(r, stopAtEnd = true) {
         const sel = r.u8();
         let v = r.u8(); if (v & 0x80) v = (v & 0x7f) | (r.u8() << 8);
         r.u8();                                                     // template-specific options
-        out.push({t: 'tmpl', sel, v, kids: list5(r)});
+        out.push({t: 'tmpl', sel, v, kids: list5(r, true, depth + 1)});
         break;
       }
       case R.PILE: {
@@ -74,7 +77,7 @@ function list5(r, stopAtEnd = true) {
         if (o & 0x08) nudge5(r);
         const halign = r.u8(); r.u8();                              // valign
         if (o & 0x02) { if (r.peek() === R.RULER) r.u8(); ruler(r); }
-        out.push({t: 'pile', halign, kids: list5(r)});
+        out.push({t: 'pile', halign, kids: list5(r, true, depth + 1)});
         break;
       }
       case R.MATRIX: {
@@ -82,8 +85,8 @@ function list5(r, stopAtEnd = true) {
         if (o & 0x08) nudge5(r);
         r.u8(); r.u8(); r.u8();                                     // valign, h_just, v_just
         const rows = r.u8(), cols = r.u8();
-        r.p += Math.ceil((rows + 1) * 2 / 8) + Math.ceil((cols + 1) * 2 / 8);   // row / column partition lines
-        out.push({t: 'matrix', rows, cols, kids: list5(r)});
+        r.skip(Math.ceil((rows + 1) * 2 / 8) + Math.ceil((cols + 1) * 2 / 8));   // row / column partition lines
+        out.push({t: 'matrix', rows, cols, kids: list5(r, true, depth + 1)});
         break;
       }
       case R.EMBELL: { const o = r.u8(); if (o & 0x08) nudge5(r); out.push({t: 'embell', e: r.u8()}); break; }
@@ -103,22 +106,43 @@ function list5(r, stopAtEnd = true) {
 }
 
 /* ---------- MTEF 3 (Equation Editor 3.0): the record type is the low nibble, options the high nibble ---------- */
-function list3(r) {
+const MTEF3_SYM = (() => {
+  const m = {}, put = (from, s) => [...s].forEach((c, i) => { m[from + i] = c.codePointAt(0); });
+  put(0x20, ' !∀#∃%&∋()∗+,−./0123456789:;<=>?≅ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ[∴]⊥_');
+  put(0x61, 'αβχδεφγηιϕκλμνοπθρστυϖωξψζ{|}∼');
+  put(0xa0, '€ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊〈®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪');
+  put(0xf1, '〉∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭');
+  return m;
+})();
+function list3(r, depth = 0) {
+  if (depth > MAX_DEPTH) throw new Error('MTEF3: nesting too deep');
   const out = [];
   while (!r.end) {
     const b = r.u8(), tag = b & 0x0f, o = b >> 4;
     if (tag === 0) return out;
     const nud = () => { if (o & 0x08) { const a = r.u8(), c = r.u8(); if (a === 128 || c === 128) { r.u16(); r.u16(); } } };
     switch (tag) {
-      case 1: nud(); if (o & 0x04) r.u8(); if (o & 0x02) { if ((r.peek() & 15) === 7) r.u8(); ruler(r); } out.push({t: 'line', kids: o & 0x01 ? [] : list3(r)}); break;
-      case 2: { nud(); const tf = r.u8() - 128, code = r.u16(); const ch = {t: 'char', tf, code, emb: []}; if (o & 0x02) ch.emb = list3(r).filter(n => n.t === 'embell').map(n => n.e); out.push(ch); break; }
-      case 3: { nud(); const sel = r.u8(), v = r.u8(); r.u8(); out.push({t: 'tmpl', sel, v, kids: list3(r)}); break; }
-      case 4: { nud(); const halign = r.u8(); r.u8(); if (o & 0x02) { if ((r.peek() & 15) === 7) r.u8(); ruler(r); } out.push({t: 'pile', halign, kids: list3(r)}); break; }
-      case 5: { nud(); r.u8(); r.u8(); r.u8(); const rows = r.u8(), cols = r.u8(); r.p += Math.ceil((rows + 1) * 2 / 8) + Math.ceil((cols + 1) * 2 / 8); out.push({t: 'matrix', rows, cols, kids: list3(r)}); break; }
+      case 1: nud(); if (o & 0x04) r.u16(); if (o & 0x02) { if ((r.peek() & 15) === 7) r.u8(); ruler(r); } out.push({t: 'line', kids: o & 0x01 ? [] : list3(r, depth + 1)}); break;
+      case 2: {
+        nud();
+        const tf = r.u8() - 128;
+        let code = r.u16();
+        if (tf === TF.LCGREEK || tf === TF.UCGREEK || tf === TF.SYMBOL) {
+          const c0 = code >= 0xf000 && code <= 0xf0ff ? code - 0xf000 : code;
+          if (MTEF3_SYM[c0] != null) code = MTEF3_SYM[c0];
+        }
+        const ch = {t: 'char', tf, code, emb: []};
+        if (o & 0x02) ch.emb = list3(r, depth + 1).filter(n => n.t === 'embell').map(n => n.e);
+        out.push(ch);
+        break;
+      }
+      case 3: { nud(); const sel = r.u8(), v = r.u8(); r.u8(); out.push({t: 'tmpl', sel, v, kids: list3(r, depth + 1)}); break; }
+      case 4: { nud(); const halign = r.u8(); r.u8(); if (o & 0x02) { if ((r.peek() & 15) === 7) r.u8(); ruler(r); } out.push({t: 'pile', halign, kids: list3(r, depth + 1)}); break; }
+      case 5: { nud(); r.u8(); r.u8(); r.u8(); const rows = r.u8(), cols = r.u8(); r.skip(Math.ceil((rows + 1) * 2 / 8) + Math.ceil((cols + 1) * 2 / 8)); out.push({t: 'matrix', rows, cols, kids: list3(r, depth + 1)}); break; }
       case 6: nud(); out.push({t: 'embell', e: r.u8()}); break;
       case 7: ruler(r); break;
       case 8: r.u8(); r.u8(); r.str(); break;                       // FONT
-      case 9: { const l = r.u8(); if (l === 101) r.u16(); else r.u8(); break; }   // SIZE
+      case 9: { const l = r.u8(); if (l === 101) r.u16(); else if (l === 100) { r.u8(); r.u16(); } else r.u8(); break; }   // SIZE
       case 10: case 11: case 12: case 13: case 14: break;           // FULL, SUB, SUB2, SYM, SUBSYM
       default: throw new Error('MTEF3: unknown record ' + tag);
     }
@@ -144,20 +168,26 @@ const UNI = {
   0x03D1: '\\vartheta', 0x03D5: '\\phi', 0x03C6: '\\varphi', 0x03F5: '\\epsilon', 0x03B5: '\\varepsilon', 0x03D6: '\\varpi', 0x03F1: '\\varrho', 0x00AF: '\\overline{}', 0x2015: '-',
   0x0025: '\\%', 0x0023: '\\#', 0x0026: '\\&', 0x005F: '\\_', 0x0024: '\\$', 0x007B: '\\{', 0x007D: '\\}', 0x005C: '\\backslash', 0x007E: '\\sim', 0x005E: '\\hat{}'
 };
+const withCmdSpace = v => /\\[a-zA-Z]+$/.test(v) ? v + ' ' : v;
 function charTeX(c) {
   const {code, tf} = c;
   if (code == null) return '';
-  if (code >= 0xE000 && code <= 0xF8FF) { const v = PUA['m' + code] ?? PUA[String(code)]; return v ?? ''; }
+  if (code >= 0xE000 && code <= 0xF8FF) { const v = PUA['m' + code] ?? PUA[String(code)]; return v ? withCmdSpace(v) : ''; }
   if (tf === TF.SPACE) return code === 0xEF00 ? '' : '\\,';
-  if (UNI[code] != null) return UNI[code];
+  if (UNI[code] != null) return withCmdSpace(UNI[code]);
   if (code >= 0x3B1 && code <= 0x3C9) return '\\' + GREEK[code - 0x3B1] + ' ';
   if (code >= 0x391 && code <= 0x3A9) { const n = GREEK[code - 0x391]; if (!n || n === 'varsigma') return ''; const N = n[0].toUpperCase() + n.slice(1);
     return 'ΓΔΘΛΞΠΣΥΦΨΩ'.includes(String.fromCodePoint(code)) ? '\\' + N + ' ' : String.fromCodePoint(code); }
   return String.fromCodePoint(code);
 }
+const escMathText = s => s.replace(/[{}\\]/g, '').replace(/([%#&$_])/g, '\\$1').replace(/\^/g, '\\^{}');
 const FUNCS = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'tg', 'ctg', 'log', 'ln', 'lg', 'exp', 'lim', 'max', 'min', 'sup', 'inf', 'det', 'deg', 'dim', 'gcd', 'arcsin', 'arccos', 'arctan',
   'sinh', 'cosh', 'tanh', 'arctg', 'arcctg', 'sh', 'ch', 'th', 'arg', 'ker', 'Pr', 'mod']);
-const funcTeX = w => FUNCS.has(w) ? '\\' + w + ' ' : w === 'arc tg' || w === 'arctg' ? '\\arctg ' : `\\operatorname{${w}}`;
+const funcTeX = w => !w ? ''
+  : FUNCS.has(w) ? '\\' + w + ' '
+  : (w === 'arc tg' || w === 'arctg') ? '\\arctg '
+  : (w === 'arc ctg' || w === 'arcctg') ? '\\arcctg '
+  : `\\operatorname{${escMathText(w)}}`;
 
 const EMB = {2: '\\dot', 3: '\\ddot', 4: '\\dddot', 8: '\\tilde', 9: '\\hat', 11: '\\vec', 12: '\\overleftarrow', 13: '\\overleftrightarrow', 14: '\\vec', 15: '\\overleftarrow', 16: '\\overline',
   17: '\\overline', 19: '\\overset{\\frown}', 20: '\\overset{\\smile}', 24: '\\ddddot'};
@@ -180,6 +210,11 @@ function lineTeX(node) {
 /** A sequence of objects: groups function names and text, attaches scripts to what precedes them. */
 function seqTeX(kids) {
   let out = '', i = 0;
+  const append = part => {
+    if (!part) return;
+    if (/\\[a-zA-Z]+$/.test(out) && /^[a-zA-Z]/.test(part)) out += ' ';
+    out += part;
+  };
   while (i < kids.length) {
     const k = kids[i];
     if (k.t === 'char' && (k.tf === TF.FUNCTION || k.tf === TF.TEXT || k.tf === TF.TEXT_FE) && !k.emb.length) {
@@ -187,15 +222,15 @@ function seqTeX(kids) {
       while (i < kids.length && kids[i].t === 'char' && !kids[i].emb.length && ((tf === 'f' && kids[i].tf === TF.FUNCTION) || (tf === 't' && (kids[i].tf === TF.TEXT || kids[i].tf === TF.TEXT_FE)))) {
         const c = kids[i].code; w += c != null && c < 0xE000 ? String.fromCodePoint(c) : ' '; i++;
       }
-      if (tf === 'f') out += funcTeX(w.trim()) + (/^\s|\s$/.test(w) ? '\\ ' : '');
-      else out += w.trim() ? `\\text{${w.replace(/[{}\\]/g, '')}}` : '\\ ';
+      if (tf === 'f') append(funcTeX(w.trim()) + (/^\s|\s$/.test(w) ? '\\ ' : ''));
+      else append(w.trim() ? `\\text{${escMathText(w)}}` : '\\ ');
       continue;
     }
-    if (k.t === 'char') { let c = charTeX(k); for (const e of k.emb) c = embellish(c, e); out += c; }
-    else if (k.t === 'tmpl') { const base = tmplTeX(k); out += (/^[_^]/.test(base) && !out.trim() ? '{}' : '') + base; }
-    else if (k.t === 'line') out += g(lineTeX(k));
-    else if (k.t === 'pile') out += pileTeX(k);
-    else if (k.t === 'matrix') out += matrixTeX(k);
+    if (k.t === 'char') { let c = charTeX(k); for (const e of k.emb) c = embellish(c, e); append(c); }
+    else if (k.t === 'tmpl') { const base = tmplTeX(k); append((/^[_^]/.test(base) && !out.trim() ? '{}' : '') + base); }
+    else if (k.t === 'line') append(g(lineTeX(k)));
+    else if (k.t === 'pile') append(pileTeX(k));
+    else if (k.t === 'matrix') append(matrixTeX(k));
     i++;
   }
   return out;
@@ -231,8 +266,8 @@ function tmplTeX(t) {
     case 12: return `\\underline{${S(0)}}`;
     case 13: return `\\overline{${S(0)}}`;
     case 14: {                                                     // arrow with text above / below
-      const top = S(0), bot = S(1), left = v & 0x10, both = v & 1;
-      const cmd = both ? '\\xleftrightarrow' : left ? '\\xleftarrow' : '\\xrightarrow';
+      const top = S(0), bot = S(1), hasLeft = !!(v & 0x10), hasRight = !!(v & 0x20), both = hasLeft && hasRight;
+      const cmd = both ? '\\xleftrightarrow' : hasLeft ? '\\xleftarrow' : '\\xrightarrow';
       return `${cmd}${bot.trim() ? `[${bot}]` : ''}{${top}}`;
     }
     case 15: case 16: case 17: case 18: case 19: case 20: case 21: case 22: {   // big operators: main, lower, upper, operator
@@ -243,7 +278,8 @@ function tmplTeX(t) {
       return `${op}${lo.trim() ? `_{${lo}}` : ''}${up.trim() ? `^{${up}}` : ''} ${S(0)}`;
     }
     case 23: { const lo = S(1), up = S(2); return `${S(0)}${lo.trim() ? `_{${lo}}` : ''}${up.trim() ? `^{${up}}` : ''}`; }   // lim, max …
-    case 24: case 25: return v & 1 ? `\\overbrace{${S(0)}}^{${S(1)}}` : `\\underbrace{${S(0)}}_{${S(1)}}`;
+    case 24: return S(1).trim() ? `\\underbrace{${S(0)}}_{${S(1)}}` : `\\underbrace{${S(0)}}`;
+    case 25: return S(1).trim() ? `\\overbrace{${S(0)}}^{${S(1)}}` : `\\overbrace{${S(0)}}`;
     case 26: return `${S(1)}\\,\\overline{)\\,${S(0)}}`;
     case 27: return `_{${S(0)}}`;
     case 28: return `^{${S(1) || S(0)}}`;

@@ -100,7 +100,7 @@ export function newSlide(doc, template) {
   const L = doc.templates[template] ?? Object.values(doc.templates)[0];
   return {id: uid(), template, objects: L.objects.filter(o => o.placeholder).map(phClone), anims: []};
 }
-export const PH_STYLE = ['size', 'color', 'bold', 'italic', 'underline', 'strike', 'align', 'letterSpacing', 'lineHeight'];
+export const PH_STYLE = ['size', 'color', 'bold', 'italic', 'underline', 'strike', 'align', 'letterSpacing', 'lineHeight', 'spaceBefore', 'spaceAfter', 'ctx'];
 /** Keep a slide's placeholders in step with its layout (unless moved / restyled on the slide). */
 export function syncPlaceholders(doc, s) {
   const L = doc.templates[s.template]; if (!L) return;
@@ -169,5 +169,94 @@ export function migrate(d) {
     for (const a of s.anims) { const o = s.objects.find(q => q.id === a.target); if (o?.byParagraph && a.byParagraph == null) a.byParagraph = true; }
     for (const o of s.objects) delete o.byParagraph;
   }
-  d.version = 4; return d;
+  if (!(d.version >= 5)) convertSpacing(d);
+  d.version = 5; return d;
+}
+
+/* ---------- version 5: paragraph spacing as in Matekos Doksi ----------
+   Up to version 4 a paragraph of a text box was followed by a hidden 0.4 em margin (except the box's last one and list
+   items) and by the presentation's paragraph gap (paraGap, 0.3 em when the file has none), and line spacing could be
+   larger than 1.25. From version 5 the spacing is Doksi's: line spacing 1.25 and a space after each paragraph (pt),
+   set by the text style / the box (o.spaceAfter) or on the paragraph itself. Older files are converted once, so their
+   slides keep (largely) the look they had: the margin and the gap become the box's space after, and a larger line
+   spacing becomes (old − 1.25) × font size more space after (once per paragraph). */
+const r1 = v => Math.round(v * 10) / 10;
+const PT_PX = 0.75;
+const LINE = 1.25;
+/** The font size (px) a paragraph starts with: its first text's own size, else the box's. */
+function paraSizePx(p, boxPx) {
+  for (const c of p.content || []) {
+    if (c.type !== 'text' || !String(c.text || '').trim()) continue;
+    const fs = (c.marks || []).find(m => m.type === 'textStyle')?.attrs?.fontSize;
+    const m = /^([\d.]+)(px|pt)?$/.exec(String(fs || '').trim());
+    return m ? (+m[1]) / (m[2] === 'pt' ? PT_PX : 1) : boxPx;
+  }
+  return boxPx;
+}
+const isListType = t => t === 'bulletList' || t === 'orderedList';
+/** The last (bottom-most) paragraph of a list, however deep. */
+function lastParaOf(list) {
+  const li = list.content?.[list.content.length - 1]; if (!li) return null;
+  const last = li.content?.[li.content.length - 1]; if (!last) return null;
+  return isListType(last.type) ? lastParaOf(last) : (last.type === 'paragraph' ? last : null);
+}
+/** Line spacing over 1.25 on a paragraph -> more space after (base: its space after so far, pt). */
+function lineToAfter(p, boxPx, base) {
+  const lh = +p.attrs?.lineHeight;
+  if (!(lh > LINE)) return false;
+  p.attrs = {...p.attrs, spaceAfter: r1(base + (lh - LINE) * paraSizePx(p, boxPx) * PT_PX), lineHeight: null};
+  return true;
+}
+function convertItems(list, boxPx, boxExtraPt) {
+  for (const li of list.content || []) for (const c of li.content || []) {
+    if (isListType(c.type)) { convertItems(c, boxPx, boxExtraPt); continue; }
+    if (c.type !== 'paragraph') continue;
+    const own = c.attrs?.spaceAfter != null ? +c.attrs.spaceAfter : 2;      // list items: 2 pt
+    if (!lineToAfter(c, boxPx, own) && boxExtraPt) c.attrs = {...c.attrs, spaceAfter: r1(own + boxExtraPt)};
+  }
+}
+/** A hanging indent was stored as a negative first line plus a left indent that much larger; Doksi's (version 5) keeps
+ *  the left indent and draws the hanging room itself (--pl) – the lines stay where they were. */
+function fixHanging(n) {
+  if ((n.type === 'paragraph' || n.type === 'heading') && n.attrs && +n.attrs.firstLine < 0) {
+    const il = Math.round(((+n.attrs.indentLeft || 0) + +n.attrs.firstLine) * 100) / 100;
+    n.attrs.indentLeft = il > 0 ? il : null;
+  }
+  for (const c of n.content || []) fixHanging(c);
+}
+function convertBox(o, gapEm) {
+  if (o.doc) fixHanging(o.doc);
+  const px = +o.size || 29.33, lh = +o.lineHeight;
+  const boxExtraPt = lh > LINE ? (lh - LINE) * px * PT_PX : 0;
+  const afterPt = (0.4 + gapEm) * px * PT_PX;                       // the hidden margin + the presentation's gap
+  o.spaceAfter = r1(afterPt + boxExtraPt);
+  if (lh > LINE) delete o.lineHeight;
+  if (o.type === 'table') return;                                   // cells: the box's space after (as the margin + gap were)
+  const blocks = o.doc?.content || [];
+  blocks.forEach((b, i) => {
+    const last = i === blocks.length - 1;
+    if (b.type === 'paragraph') {
+      if (b.attrs?.spaceAfter != null && !last) b.attrs = {...b.attrs, spaceAfter: r1(+b.attrs.spaceAfter + 0.4 * px * PT_PX)};   // its own space + the margin
+      lineToAfter(b, px, b.attrs?.spaceAfter != null ? +b.attrs.spaceAfter : r1(afterPt));
+    } else if (isListType(b.type)) {
+      convertItems(b, px, boxExtraPt);
+      // after a list: its last item's 2 pt and the list's margin (the gap minus 2 pt)
+      const lp = !last && lastParaOf(b);
+      if (lp) { const own = lp.attrs?.spaceAfter != null ? +lp.attrs.spaceAfter : 2; lp.attrs = {...lp.attrs, spaceAfter: r1(own + Math.max(0, gapEm * px * PT_PX - 2))}; }
+    }
+  });
+}
+const DEFAULT_STYLE_PX = {title: 44, subtitle: 29.33, body: 29.33};
+export function convertSpacing(d) {
+  const gapEm = typeof d.paraGap === 'number' && d.paraGap >= 0 && d.paraGap <= 5 ? d.paraGap : 0.3;
+  const all = [d.master, ...Object.values(d.templates || {}), ...(d.slides || [])].filter(Boolean);
+  for (const g of all) for (const o of flatObjects(g.objects || [])) if (o.type === 'text' || o.type === 'table') convertBox(o, gapEm);
+  d.styles = d.styles || {};
+  for (const k of Object.keys(DEFAULT_STYLE_PX)) {
+    const st = d.styles[k] = {...(d.styles[k] || {})}, px = +st.size || DEFAULT_STYLE_PX[k], line = +st.line || LINE;
+    st.spaceAfter = r1((0.4 + gapEm) * px * PT_PX + (line > LINE ? (line - LINE) * px * PT_PX : 0));
+    if (line > LINE) st.line = LINE;
+  }
+  d.styles.body.listCtx = false;                                     // list items keep their 2 pt
+  delete d.paraGap;
 }

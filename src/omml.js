@@ -3,7 +3,8 @@
 const kidsOf = (el, name) => el ? [...el.children].filter(c => c.tagName === name) : [];
 const kid = (el, name) => el ? [...el.children].find(c => c.tagName === name) || null : null;
 const val = (el, a = 'w:val') => el ? el.getAttribute(a) : null;
-const on = el => !!el && !['0', 'false', 'off', 'none'].includes(String(val(el) ?? 'true'));
+const onM = el => !!el && !['0', 'false', 'off', 'none'].includes(String(val(el, 'm:val') ?? 'true').toLowerCase());
+/* ---------- Word equations (OMML) -> TeX ---------- */
 const FN = new Set(['sin', 'cos', 'tan', 'cot', 'tg', 'ctg', 'log', 'ln', 'lg', 'exp', 'lim', 'max', 'min', 'sup', 'inf', 'det', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'sh', 'ch', 'th', 'arg', 'gcd', 'deg', 'dim', 'ker']);
 const OM_UNI = { '−': '-', '·': '\\cdot ', '×': '\\times ', '÷': '\\div ', '±': '\\pm ', '∓': '\\mp ', '≤': '\\le ', '≥': '\\ge ', '≠': '\\ne ', '≈': '\\approx ', '∞': '\\infty ',
   '→': '\\to ', '⇒': '\\Rightarrow ', '⇔': '\\Leftrightarrow ', '∈': '\\in ', '∉': '\\notin ', '⊂': '\\subset ', '⊆': '\\subseteq ', '∪': '\\cup ', '∩': '\\cap ', '∅': '\\emptyset ',
@@ -19,9 +20,9 @@ function omText(r) {
   const ts = kidsOf(r, 'm:t');
   // Word's clipboard HTML writes the text of a run without <m:t> (directly, or in its own HTML tags)
   let s = ts.length ? ts.map(t => t.textContent).join('') : [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('');
-  const plain = kid(kid(r, 'm:rPr'), 'm:nor') || prop(r, 'm:rPr', 'm:sty') === 'p' && /^[A-Za-zÀ-ž]{2,}$/.test(s) && !FN.has(s);
-  if (plain && /[A-Za-zÀ-ž]/.test(s)) return `\\text{${s.replace(/[{}\\]/g, '')}}`;
-  let out = kid(kid(r, 'm:rPr'), 'm:aln') ? '\u0001' : '';          // an alignment point of an equation system (see m:eqArr)
+  const plain = onM(kid(kid(r, 'm:rPr'), 'm:nor')) || prop(r, 'm:rPr', 'm:sty') === 'p' && /^[A-Za-zÀ-ž]{2,}$/.test(s) && !FN.has(s);
+  if (plain && /[A-Za-zÀ-ž]/.test(s)) return `\\text{${s.replace(/[{}\\]/g, '').replace(/([%#&$_])/g, '\\$1').replace(/\^/g, '\\^{}')}}`;
+  let out = onM(kid(kid(r, 'm:rPr'), 'm:aln')) ? '\u0001' : '';          // an alignment point of an equation system (see m:eqArr)
   for (const ch of s) out += OM_UNI[ch] ?? ch;
   return out.replace(/\b(sin|cos|tan|tg|ctg|cot|log|ln|lg|exp|lim)\b/g, '\\$1 ');
 }
@@ -31,22 +32,39 @@ function om(el) {
   const sub = n => om(kid(el, n));
   switch (el.tagName) {
     case 'm:r': return omText(el);
-    case 'm:f': return prop(el, 'm:fPr', 'm:type') === 'lin' ? `{${sub('m:num')}}/{${sub('m:den')}}` : `\\frac{${sub('m:num')}}{${sub('m:den')}}`;
+    case 'm:f': {
+      const ty = prop(el, 'm:fPr', 'm:type');
+      if (ty === 'lin') return `{${sub('m:num')}}/{${sub('m:den')}}`;
+      if (ty === 'noBar') return `\\genfrac{}{}{0pt}{}{${sub('m:num')}}{${sub('m:den')}}`;
+      return `\\frac{${sub('m:num')}}{${sub('m:den')}}`;
+    }
     case 'm:sSup': return `{${sub('m:e')}}^{${sub('m:sup')}}`;
     case 'm:sSub': return `{${sub('m:e')}}_{${sub('m:sub')}}`;
     case 'm:sSubSup': return `{${sub('m:e')}}_{${sub('m:sub')}}^{${sub('m:sup')}}`;
     case 'm:sPre': return `{}_{${sub('m:sub')}}^{${sub('m:sup')}}{${sub('m:e')}}`;
-    case 'm:rad': { const hide = on(kid(kid(el, 'm:radPr'), 'm:degHide')) || !sub('m:deg').trim(); return hide ? `\\sqrt{${sub('m:e')}}` : `\\sqrt[${sub('m:deg')}]{${sub('m:e')}}`; }
+    case 'm:rad': { const hide = onM(kid(kid(el, 'm:radPr'), 'm:degHide')) || !sub('m:deg').trim(); return hide ? `\\sqrt{${sub('m:e')}}` : `\\sqrt[${sub('m:deg')}]{${sub('m:e')}}`; }
     case 'm:nary': {
       const c = prop(el, 'm:naryPr', 'm:chr') || '∫', op = NARY[c] || c, lo = sub('m:sub'), up = sub('m:sup');
       return `${op}${lo.trim() ? `_{${lo}}` : ''}${up.trim() ? `^{${up}}` : ''} ${sub('m:e')}`;
     }
     case 'm:d': {
       const pr = kid(el, 'm:dPr'), b = val(kid(pr, 'm:begChr'), 'm:val'), e = val(kid(pr, 'm:endChr'), 'm:val'), sep = val(kid(pr, 'm:sepChr'), 'm:val') ?? '|';
-      const items = kidsOf(el, 'm:e').map(om);
+      const es = kidsOf(el, 'm:e');
+      // Word represents binomial coefficients as parenthesized noBar fractions
+      if ((b == null || b === '(') && (e == null || e === ')') && es.length === 1) {
+        const ch = [...es[0].children].filter(x => !x.tagName.endsWith('Pr'));
+        if (ch.length === 1 && ch[0].tagName === 'm:f' && prop(ch[0], 'm:fPr', 'm:type') === 'noBar') {
+          return `\\binom{${om(kid(ch[0], 'm:num'))}}{${om(kid(ch[0], 'm:den'))}}`;
+        }
+      }
+      const items = es.map(om);
       return `\\left${FENCE(b ?? '(')} ${items.join(sep === '|' ? ' \\middle| ' : ` ${sep} `)} \\right${FENCE(e ?? ')')}`;
     }
-    case 'm:func': { const n = om(kid(el, 'm:fName')).replace(/\\text\{(\w+)\}/, '$1').trim(); return (FN.has(n) ? `\\${n} ` : n.startsWith('\\') ? n + ' ' : `\\operatorname{${n}}`) + sub('m:e'); }
+    case 'm:func': {
+      const n = om(kid(el, 'm:fName')).replace(/\\text\{(\w+)\}/, '$1').trim();
+      const op = FN.has(n) ? `\\${n} ` : (/^\{?\\/.test(n) || /[_^]/.test(n)) ? n + ' ' : `\\operatorname{${n}}`;
+      return op + sub('m:e');
+    }
     case 'm:acc': { const c = prop(el, 'm:accPr', 'm:chr') || '\u0302'; return `${ACC[c] || '\\hat'}{${sub('m:e')}}`; }
     case 'm:bar': return prop(el, 'm:barPr', 'm:pos') === 'top' ? `\\overline{${sub('m:e')}}` : `\\underline{${sub('m:e')}}`;
     case 'm:groupChr': { const c = prop(el, 'm:groupChrPr', 'm:chr') || '⏟', top = prop(el, 'm:groupChrPr', 'm:pos') === 'top'; return c === '⏞' || top ? `\\overbrace{${sub('m:e')}}` : `\\underbrace{${sub('m:e')}}`; }

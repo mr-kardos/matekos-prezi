@@ -20,7 +20,7 @@ function enterEdit(id, ev) {
       if (isTable(o) && ed && !ed.state.doc.firstChild?.type.name.startsWith('table')) { setTimeout(() => { const id_ = editing; if (!id_) return; stopEditor(); setSel([id_]); deleteSelected(); }, 0); return; }
       measureTexts(); drawSelection(); drawTableHandles();
     },
-    onSelection: () => { updateRibbon(); drawTableHandles(); drawMathCaret(); },
+    onSelection: tr => { marksOnTransaction(tr); updateRibbon(); drawTableHandles(); drawMathCaret(); },
     onBlur: () => { drawMathCaret(); showPreview(null); }
   }, kindOf(o));
   ed.view.dom.addEventListener('keydown', ke => { if (ke.key === 'Escape' && !isMathEditorOpen() && !openPop) {   // (an open popup: Esc closes only that)

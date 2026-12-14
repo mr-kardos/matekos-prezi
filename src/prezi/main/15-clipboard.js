@@ -76,7 +76,7 @@ const fileToURL = f => new Promise(res => { const rd = new FileReader(); rd.onlo
 function addTextBox(text, at) {
   if (editing) exitEdit();
   const st = stylesOf().body, paras = text.replace(/\r/g, '').split('\n');
-  const o = addObject({type: 'text', name: nextName('Szöveg'), w: 620, size: st.size, color: st.color, align: 'left', styleRef: 'body',
+  const o = addObject({type: 'text', name: nextName('Szöveg'), w: 620, size: st.size, color: st.color, align: 'left', styleRef: 'body', ...styleSpacing(st),
     doc: {type: 'doc', content: paras.map(t => t ? {type: 'paragraph', content: [{type: 'text', text: t}]} : {type: 'paragraph'})}});
   if (at) { o.x = Math.round(at.x - 310); o.y = Math.round(at.y - 20); }
   commit();

@@ -1,7 +1,7 @@
 // Text boxes use the Matekos Doksi editor: the same TipTap extensions, formula node ($…$ typing,
 // pasted TeX, formula editor), tables and lists. A box that is not being edited is drawn from the same
 // document with the same HTML, CSS and MathJax rendering, so it looks exactly like the live editor.
-import { Editor, Extension, InputRule, generateHTML, getSchema } from '@tiptap/core';
+import { Editor, Extension, generateHTML, getSchema } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import Document from '@tiptap/extension-document';
 import StarterKit from '@tiptap/starter-kit';
@@ -11,53 +11,17 @@ import Highlight from '@tiptap/extension-highlight';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { ListItem } from '@tiptap/extension-list';
-import { ParaFormat, KvBulletList, KvOrderedList, ListMarkers, KvTable, KvTableRow, KvTableCell, KvTableHeader, MathNode, ListItemAttrs, ListJoin, CommentMark, TabNode, MathCaret, ListGapFit, fitListGapsDOM, ordinal, listDefaults } from '../editor/extensions.js';
+import { HunTyping, ListHang, LetterSpacing, TextCase, ParaFormat, KvBulletList, KvOrderedList, ListMarkers, KvTable, KvTableRow, KvTableCell, KvTableHeader, MathNode, ListItemAttrs, ListJoin, CommentMark, TabNode, MathCaret, ListGapFit, fitListGapsDOM, ordinal, listDefaults } from '../editor/extensions.js';
 import { layoutTabs } from '../tabs.js';
 import { renderInto, mathStyleOf } from '../math.js';
 import { emptyDoc } from './model.js';
 import { cleanPastedHTML, joinPastedTeX, hasMathType, rtfEquations } from './paste.js';
-import { SymbolSpacing, mathSpacing } from '../editor/symbolSpacing.js';
+import { SymbolSpacing, mathSpacing, punctGlueOffsets } from '../editor/symbolSpacing.js';
 
 const hooks = {onEdit: null, onRendered: null, onPreview: null, getScale: null, notice: null};
 
-/** Upper case display (the typed letters stay as they were): <span style="text-transform:uppercase">. */
-const TextCase = Extension.create({
-  name: 'textCase',
-  addGlobalAttributes() {
-    return [{types: ['textStyle'], attributes: {textTransform: {
-      default: null,
-      parseHTML: el => el.style.textTransform === 'uppercase' ? 'uppercase' : null,
-      renderHTML: a => a.textTransform ? {style: `text-transform:${a.textTransform}`} : {}
-    }}}];
-  },
-  addCommands() {
-    return {
-      setUppercase: () => ({chain}) => chain().setMark('textStyle', {textTransform: 'uppercase'}).run(),
-      unsetUppercase: () => ({chain}) => chain().setMark('textStyle', {textTransform: null}).removeEmptyTextStyle().run()
-    };
-  }
-});
 export { cleanPastedHTML };
 
-/** Typing corrections: Hungarian quotation marks („ ”) for ", and a dash (–) for two hyphens. Never inside a formula
- *  that is being typed ($…), and Backspace right after a correction brings back what was typed. */
-const HunTyping = Extension.create({
-  name: 'hunTyping',
-  addInputRules() {
-    const before = (state, pos) => { const $p = state.doc.resolve(pos); return $p.parent.textBetween(0, $p.parentOffset, undefined, '\ufffc'); };
-    const inFormula = t => (t.split('$').length - 1) % 2 === 1;
-    return [
-      new InputRule({find: /"$/, handler: ({state, range}) => {
-        const t = before(state, range.from); if (inFormula(t)) return null;
-        state.tr.insertText(!t || /[\s(\[{„–—-]$/.test(t) ? '„' : '”', range.from, range.to);
-      }}),
-      new InputRule({find: /--$/, handler: ({state, range}) => {
-        const t = before(state, range.from); if (inFormula(t) || /-$/.test(t)) return null;
-        state.tr.insertText('–', range.from, range.to);
-      }})
-    ];
-  }
-});
 /** Slides never use display (centred, own-line) formulas – pasted $$…$$ / \\[…\\] stay in the line. */
 const InlineMathOnly = Extension.create({
   name: 'inlineMathOnly',
@@ -68,34 +32,6 @@ const InlineMathOnly = Extension.create({
       state.doc.descendants((n, pos) => { if (n.type.name === 'math' && n.attrs.display) (tr ??= state.tr).setNodeMarkup(pos, undefined, {...n.attrs, display: false}, n.marks); });
       return tr;
     }})];
-  }
-});
-/** Hanging indent inside lists: the whole paragraph moves right, the list symbol stays (more space after it). */
-const ListHang = Extension.create({
-  name: 'listHang',
-  addGlobalAttributes() {
-    return [{types: ['paragraph'], attributes: {hang: {
-      default: null,
-      parseHTML: el => { const v = parseFloat(el.getAttribute('data-hang')); return isFinite(v) ? v : null; },
-      renderHTML: a => a.hang ? {'data-hang': a.hang, style: `--hang:${a.hang}cm;padding-left:${a.hang}cm`} : {}
-    }}}];
-  }
-});
-/** Letter spacing as a text style (like the font size): <span style="letter-spacing:…">. */
-const LetterSpacing = Extension.create({
-  name: 'letterSpacing',
-  addGlobalAttributes() {
-    return [{types: ['textStyle'], attributes: {letterSpacing: {
-      default: null,
-      parseHTML: el => el.style.letterSpacing || null,
-      renderHTML: a => a.letterSpacing ? {style: `letter-spacing:${a.letterSpacing}`} : {}
-    }}}];
-  },
-  addCommands() {
-    return {
-      setLetterSpacing: v => ({chain}) => chain().setMark('textStyle', {letterSpacing: v}).run(),
-      unsetLetterSpacing: () => ({chain}) => chain().setMark('textStyle', {letterSpacing: null}).removeEmptyTextStyle().run()
-    };
   }
 });
 export function setTextHooks(h) { Object.assign(hooks, h); }
@@ -135,19 +71,26 @@ function staticSpacing(pm) {
     const walk = n => {
       for (const c of n.childNodes) {
         if (c.nodeType === 3) parts.push({node: c, text: c.data});
-        else if (c.nodeType === 1 && (c.matches('.math, img, .tab, .lm, br, ul, ol, p') )) { if (!c.matches('ul, ol, p, .lm')) parts.push({node: null, text: '\ufffc'}); }
+        else if (c.nodeType === 1 && (c.matches('.math, img, .tab, .lm, br, ul, ol, p') )) { if (!c.matches('ul, ol, p, .lm')) parts.push({node: null, text: '\ufffc', math: c.matches('.math')}); }
         else if (c.nodeType === 1) walk(c);
       }
     };
     walk(b);
     const text = parts.map(p => p.text).join('');
-    const hits = mathSpacing(text).sort((a, b) => a.at - b.at); if (!hits.length) continue;
-    let at = 0; const where = [];
-    for (const p of parts) { if (p.node) where.push({node: p.node, from: at}); at += p.text.length; }
+    let at = 0; const where = [], mathAt = new Set();
+    for (const p of parts) { if (p.node) where.push({node: p.node, from: at}); else if (p.math) mathAt.add(at); at += p.text.length; }
+    const glue = punctGlueOffsets(text, mathAt).map(g => ({at: g, wj: true}));
+    const hits = [...mathSpacing(text), ...glue].sort((a, b) => a.at - b.at || (a.wj ? 1 : -1)); if (!hits.length) continue;
     for (const h of hits.reverse()) {
       const w = [...where].reverse().find(x => x.from <= h.at); if (!w || h.at - w.from >= w.node.data.length) continue;
+      if (h.wj) {                                       // the word joiner before glued punctuation (as the editor's widget)
+        const j = document.createElement('span'); j.className = 'wj'; j.textContent = '\u2060';
+        const tail = w.node.splitText(h.at - w.from); tail.parentNode.insertBefore(j, tail);
+        where.splice(where.indexOf(w) + 1, 0, {node: tail, from: h.at});
+        continue;
+      }
       const r = document.createRange(); r.setStart(w.node, h.at - w.from); r.setEnd(w.node, h.at - w.from + 1);
-      const sp = document.createElement('span'); sp.className = h.cls;
+      const sp = document.createElement('span'); sp.className = h.cls; if (h.style) sp.setAttribute('style', h.style);
       try { r.surroundContents(sp); } catch (e) { /* left as it is */ }
     }
   }
@@ -182,32 +125,53 @@ function firstRunLook(p) {
     if (n.nodeType === 1) { if (n.matches('span.math')) at = n.parentElement; }
     else if (n.data.trim() && !n.parentElement.closest('.math, .lm')) at = n.parentElement;
   }
-  const look = {size: '', color: ''};
-  for (let e = at; e && e !== p; e = e.parentElement) { if (!look.size && e.style.fontSize) look.size = e.style.fontSize; if (!look.color && e.style.color) look.color = e.style.color; }
+  const look = {fs: '', col: ''};
+  for (let e = at; e && e !== p; e = e.parentElement) { if (!look.fs && e.style.fontSize) look.fs = e.style.fontSize; if (!look.col && e.style.color) look.col = e.style.color; }
   return look;
 }
-function addMarkers(root, depth = 0) {
+/** The list symbols of a drawn text – the same as the editor's ListMarkers widgets (src/editor/lists.js): symbols,
+ *  pictures, numbering (continued lists, holder items) and items whose first line is a nested list's first line
+ *  ("1. a)": the outer symbol is carried down, .lm-up). */
+const bulletAt = depth => depth % 3 === 0 ? (listDefaults.img ? '•' : (listDefaults.bullet || '•')) : DEFAULT_BULLETS[depth % 3];
+const isListEl = e => e && (e.tagName === 'UL' || e.tagName === 'OL');
+function addMarkers(root, depth = 0, carry = null) {
   const ends = {};                                  // last number per numbering style on this level (continued lists)
-  for (const list of root.querySelectorAll(':scope > ul, :scope > ol, :scope > li > ul, :scope > li > ol')) {
-    const ordered = list.tagName === 'OL', sty = list.getAttribute('data-num') || listDefaults.num;
+  for (const child of [...root.children]) {
+    if (!isListEl(child)) { if (!/^(P|H[1-3]|LI)$/.test(child.tagName) && child.children.length) addMarkers(child, depth, null); continue; }
+    const list = child, ordered = list.tagName === 'OL', own = list.getAttribute('data-num'), sty = own || listDefaults.num;
     const items = [...list.children].filter(c => c.tagName === 'LI');
     const start = ordered ? (list.getAttribute('data-cont') === '1' ? (ends[sty] ?? 0) + 1 : +(list.getAttribute('start') || 1)) : 1;
-    if (ordered) ends[sty] = start + items.filter(li => !li.hasAttribute('data-ghost')).length - 1;
+    if (ordered) { const n = items.filter(li => !li.hasAttribute('data-ghost')).length; if (n > 0) ends[sty] = start + n - 1; }
+    const bChar = list.getAttribute('data-bullet') || '', bImg = list.getAttribute('data-bullet-img') || '';
+    const defImg = !ordered && !bChar && depth % 3 === 0 && listDefaults.img;
     let real = -1;
     items.forEach(li => {
-      if (!li.hasAttribute('data-ghost')) real++;
-      const first = li.firstElementChild;
-      if (!li.hasAttribute('data-ghost') && first && /^(P|H[1-3])$/.test(first.tagName)) {
-        const s = document.createElement('span'); s.className = 'lm' + (firstLineBold(first) ? ' lm-b' : ''); s.contentEditable = 'false';
-        const look = firstRunLook(first); if (look.size) s.style.fontSize = look.size; if (look.color) s.style.color = look.color;
-        if (ordered) s.textContent = ordinal(start + Math.max(0, real), sty);
-        else if (list.getAttribute('data-bullet-img')) {
-          const im = document.createElement('img'); im.src = list.getAttribute('data-bullet-img'); im.alt = '';
-          im.style.height = (list.getAttribute('data-bullet-size') || 0.9) + 'em'; s.appendChild(im);
-        } else s.textContent = list.getAttribute('data-bullet') || (depth % 3 === 0 ? (listDefaults.bullet || '•') : DEFAULT_BULLETS[depth % 3]);
-        first.prepend(s);
+      const ghost = li.hasAttribute('data-ghost');
+      if (!ghost) real++;
+      const idx = Math.max(0, real), first = li.firstElementChild, tb = first && /^(P|H[1-3])$/.test(first.tagName);
+      const mk = {
+        text: ordered ? ordinal(start + idx, sty) : (bImg || defImg) ? null : (bChar || bulletAt(depth)),
+        img: !ordered && bImg ? bImg : defImg || null,
+        size: bImg ? (+list.getAttribute('data-bullet-size') || 0.9) : 0.7,
+        bold: tb && firstLineBold(first), ...(tb ? firstRunLook(first) : {})
+      };
+      const here = idx === 0 && carry ? carry : [];
+      const sameLine = li.getAttribute('data-same') === '1' && tb && !first.textContent.length && isListEl(li.children[1]);
+      if (sameLine) { first.classList.add('lm-collapsed'); addMarkers(li, depth + 1, [...here.map(m => ({...m, up: m.up + 1})), {...mk, up: 1}]); return; }
+      if (ghost) { addMarkers(li, depth + 1, null); return; }
+      if (tb) {
+        const spans = [{...mk, up: 0}, ...here].map(m => {
+          const s = document.createElement('span');
+          s.className = 'lm' + (m.up ? ' lm-up' : '') + (m.bold ? ' lm-b' : ''); s.contentEditable = 'false';
+          if (m.up) s.style.setProperty('--up', m.up);
+          if (m.fs) s.style.fontSize = m.fs; if (m.col) s.style.color = m.col;
+          if (m.img) { const im = document.createElement('img'); im.src = m.img; im.alt = ''; im.style.height = m.size + 'em'; s.appendChild(im); }
+          else s.textContent = m.text;
+          return s;
+        });
+        first.prepend(...spans);
       }
-      addMarkers(li, depth + 1);
+      addMarkers(li, depth + 1, null);
     });
   }
 }
@@ -293,7 +257,7 @@ export function mountEditor(host, json, {onUpdate, onSelection, onFocus, onBlur}
     },
     onUpdate: ({transaction}) => onUpdate?.(transaction),
     onSelectionUpdate: () => onSelection?.(),
-    onTransaction: () => onSelection?.(),
+    onTransaction: ({transaction}) => onSelection?.(transaction),
     onFocus: () => onFocus?.(),
     onBlur: () => onBlur?.()
   });

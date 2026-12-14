@@ -56,6 +56,10 @@ function shapeSVG(o) {
 function txtStyle(t, o) {
   Object.assign(t.style, {fontFamily: o.font ? `${familyCSS(o.font)}, var(--slide-font)` : '', textTransform: o.upper ? 'uppercase' : '',letterSpacing: o.letterSpacing ? o.letterSpacing + 'pt' : '', lineHeight: o.lineHeight || '', fontSize: o.size + 'px', color: o.color, textAlign: o.align, fontWeight: o.bold ? 700 : 400, fontStyle: o.italic ? 'italic' : 'normal',
     textDecorationLine: [o.underline && 'underline', o.strike && 'line-through'].filter(Boolean).join(' ') || 'none'});
+  // paragraph spacing as in Matekos Doksi (its paragraph styles): the space before / after the box's paragraphs (pt),
+  // and no space between them when they are of the same style (each paragraph may say otherwise: data-ctx)
+  t.style.setProperty('--before', (+o.spaceBefore || 0) + 'pt'); t.style.setProperty('--after', (+o.spaceAfter || 0) + 'pt');
+  t.toggleAttribute('data-ctx', !!o.ctx);
 }
 let measureT = 0;
 const onMathRendered = () => { clearTimeout(measureT); measureT = setTimeout(() => { measureTexts(); drawSelection(); drawBadges(); }, 30); };
@@ -173,17 +177,19 @@ function renderStage() {
 }
 /** Text boxes and tables grow with their content; the measured height is stored in the model (export uses it). */
 /** The symbol font: made from the presentation's math font, at the size the formulas are drawn next to its text font
- *  (they are drawn to the text's x-height; MathJax counts 1 ex = 0.5 em). Then the text boxes are measured again. */
+ *  (as in Matekos Doksi: formulas are drawn to the x-height of the text around them – MathJax divides by its own
+ *  font.params.x_height). Then the text boxes are measured again. */
 async function makeSymbols() {
   const fs = fontSet(doc.font), fam = 'MP ' + fs.text;
   await document.fonts.load(`16px "${fam}"`);
   const probe = document.createElement('span');
-  probe.style.cssText = `position:absolute;left:-9999px;visibility:hidden;display:inline-block;height:1px;width:2ex;font:100px "${fam}"`;
-  document.body.appendChild(probe); const k = probe.getBoundingClientRect().width / 100 || 1; probe.remove();
+  probe.style.cssText = `position:absolute;left:-9999px;visibility:hidden;display:inline-block;height:1px;width:1ex;font:100px "${fam}"`;
+  document.body.appendChild(probe); const textEx = probe.getBoundingClientRect().width / 100 || 0.5; probe.remove();
   // the text font's line metrics (in 1000 units), for the space fonts
   let metrics;
   try { const f = parseFont((await familyFiles(fs.text)).r), u = f.unitsPerEm || 1000; metrics = {asc: f.ascender * 1000 / u, desc: f.descender * 1000 / u}; } catch (e) { metrics = undefined; }
-  if (!setSymbolGlyphs(fs.math, await mathGlyphs(null, SYM_FORCE), k, metrics)) return;
+  const glyphs = await mathGlyphs(null, SYM_FORCE), k = textEx / (glyphs.xHeight || 0.5);
+  if (!setSymbolGlyphs(fs.math, glyphs, k, metrics)) return;
   await document.fonts.ready;
   measureTexts(); drawSelection(); drawBadges(); thumbCache.clear(); renderThumbs();
 }
@@ -200,9 +206,7 @@ function measureTexts() {
     if (ge) { Object.assign(ge.style, {left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px'}); for (const c of g.children) { const ce = ge.querySelector(`.obj[data-id="${c.id}"]`); if (ce) placeEl(ce, c); } }
   }
 }
-/** The space after paragraphs that have none of their own (em): 0 in new presentations, 0.3 em in older ones. */
-const PARA_GAP_OLD = 0.3;
-const paraGapOf = d => typeof d?.paraGap === 'number' && d.paraGap >= 0 && d.paraGap <= 5 ? d.paraGap : PARA_GAP_OLD;
-function applyParaGap() { document.documentElement.style.setProperty('--para-gap', paraGapOf(doc) + 'em'); }
-function renderAll() { applyParaGap(); renderStage(); renderThumbs(); renderProps(); updateRibbon(); drawComments(); drawFind(); if (cmtOpen()) renderComments(); }
+/** "No space between list items" (Doksi's lists.contextual): one setting of the whole presentation (the Szöveg style). */
+function applyListCtx() { document.documentElement.toggleAttribute('data-lctx', stylesOf().body.listCtx !== false); }
+function renderAll() { applyListCtx(); renderStage(); renderThumbs(); renderProps(); updateRibbon(); drawComments(); drawFind(); if (cmtOpen()) renderComments(); }
 

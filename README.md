@@ -1,4 +1,4 @@
-# Matekos Prezi 1.6.3
+# Matekos Prezi 1.7.0
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -222,6 +222,20 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
     before keep their 0.3 em; the paragraph dialog shows the space really drawn, as Lektor mód does;
   * Lektor mód: the ¶ of a paragraph that ends in a formula stands after the formula (the rightmost piece of its last
     line; a taller piece – an exponent – no longer left out), and the marks follow when a font arrives later.
+* 1.7.0 – the look and the text editing of Matekos Doksi:
+  * home screen, File menu (with an "Open" submenu of the recent presentations), Export menu and the folding
+    "Sablonok" box as in Matekos Doksi; New and a recent presentation open in a new window;
+  * text boxes edit exactly like Doksi: its editor modules (`src/editor/` – lists, tables, formulas, sign spacing), its
+    formula drawing (the real ° glyph, centred brackets, growing absolute-value bars, Hungarian intervals, even operator
+    spacing in broken and justified formulas), its formula editor (broken TeX refused with the reason), punctuation that
+    never starts a line alone, Ctrl/⌘+Shift+Space for a no-break space, "1. a)" on one line, its tab stops and spell
+    check rules (x-szel, 5-től, sin…);
+  * paragraph spacing as in Doksi: line spacing 1.25 and space before / after; the text styles (Cím, Alcím, Szöveg) get
+    space before / after, "no space between paragraphs of the same style" and "no space between list items"; older
+    presentations are converted once on opening (file format 5: the hidden gap under paragraphs and a larger line
+    spacing become space after), so their slides keep their look; files with the new spacing need 1.7.0;
+  * Lektor mód as in Doksi: its marks, labels and colours (grown with the text), its menu (text formatting, paragraph
+    formatting, formulas highlighted), the edited paragraph redrawn at once while typing; the slide's own reports stay.
 
 ## Export
 

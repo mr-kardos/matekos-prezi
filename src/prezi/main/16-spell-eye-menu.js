@@ -12,13 +12,27 @@ function drawSpell() {
     for (let nd = tw.nextNode(); nd; nd = tw.nextNode()) {
       WORD.lastIndex = 0; let m;
       while ((m = WORD.exec(nd.data))) {
-        if (wordOk(m[0])) continue;
+        if (wordOk(m[0], ...charsBefore(nd, m.index))) continue;
         rg.setStart(nd, m.index); rg.setEnd(nd, m.index + m[0].length);
         for (const q of rg.getClientRects()) if (q.width > 0) out.push(`<div style="left:${q.left - wr.left}px;top:${q.bottom - wr.top - 3}px;width:${q.width}px"></div>`);
       }
     }
   }
   layer.innerHTML = out.join('');
+}
+/** The two characters before a word of a text node (across formulas – \ufffc – and other text nodes of its line). */
+function charsBefore(nd, at) {
+  let s = nd.data.slice(Math.max(0, at - 2), at);
+  for (let n = nd; s.length < 2;) {
+    let p = n.previousSibling; while (!p && n.parentElement && !/^(P|H[1-3]|LI|TD|TH)$/.test(n.parentElement.tagName)) { n = n.parentElement; p = n.previousSibling; }
+    if (!p) break;
+    if (p.nodeType === 1 && p.matches('.math')) s = '\ufffc' + s;
+    else if (p.nodeType === 1 && p.matches('.lm, .wj')) { n = p; continue; }
+    else s = (p.textContent || '').slice(-2) + s;
+    n = p;
+  }
+  s = s.slice(-2);
+  return [s[1] ?? s[0] ?? '', s.length > 1 ? s[0] : ''];
 }
 /** The word under the pointer (in any text box): {word, node, start, end} or null. */
 function wordAt(x, y) {
@@ -59,7 +73,87 @@ $('#popSpell').addEventListener('click', e => {
 });
 
 /* eye mode: formatting marks (as in Matekos Doksi), plus objects that would jump at the change of slides */
-let showMarks = lsGet('matekosprezi.marks') === '1', eyeRaf = 0;
+let showMarks = lsGet('matekosprezi.marks') === '1', eyeRaf = 0, eyeT = 0;
+// what the eye mode shows (the menu next to the eye button, as in Matekos Doksi): text formatting, paragraph formatting,
+// formulas highlighted
+const marksOpts = (() => { try { return {text: true, para: true, math: false, ...JSON.parse(lsGet('matekosprezi.marksOpts') || '{}')}; } catch (e) { return {text: true, para: true, math: false}; } })();
+const marksFamLabel = css => { const f = familyFromCSS(css); return f ? familyLabel(f).replace(/ \(.*\)$/, '') : css.split(',')[0].replace(/['"]/g, ''); };
+const MK_OPTS = () => ({...marksOpts, fit: true});
+/** A text box is like a paragraph style of Matekos Doksi: what its paragraphs are compared with. */
+function boxStyles(o) {
+  const st = {size: (+o.size || 29.33) * PT, line: +o.lineHeight || 1.25, letter: +o.letterSpacing || 0, spaceBefore: +o.spaceBefore || 0, spaceAfter: +o.spaceAfter || 0, indentRight: 0, firstLine: 0};
+  return {p: st, h1: st, h2: st, h3: st};
+}
+/** The paragraphs of the edited box that hold the selection (their marks are drawn filled). */
+function selBlocksOf() {
+  const out = new Set(); if (!ed || ed.isDestroyed) return out;
+  try {
+    const st = ed.state, s = st.selection;
+    if (s.empty) { const $f = s.$from; if ($f.depth) { const d = ed.view.nodeDOM($f.before()); if (d && d.nodeType === 1) out.add(d); } }
+    else st.doc.nodesBetween(s.from, s.to, (n, pos) => { if (n.type.name === 'paragraph' || n.type.name === 'heading') { const d = ed.view.nodeDOM(pos); if (d && d.nodeType === 1) out.add(d); return false; } });
+  } catch (e) { /* none */ }
+  return out;
+}
+/** Doksi's test: did this change stay inside the one paragraph the cursor is in? */
+function singleBlockEdit(tr) {
+  const sel_ = ed.state.selection, $f = sel_.$from;
+  if (!tr.docChanged || !tr.steps.length || !sel_.empty || $f.depth < 1 || !$f.parent.isTextblock) return false;
+  const bStart = $f.start(), bEnd = $f.end();
+  for (let i = 0; i < tr.steps.length; i++) {
+    const s = tr.steps[i];
+    if (typeof s.from !== 'number' || typeof s.to !== 'number') return false;
+    if (s.slice) {
+      if (s.slice.openStart > 0 || s.slice.openEnd > 0) return false;
+      let inline = true; s.slice.content.forEach(c => { if (!c.isInline) inline = false; });
+      if (!inline) return false;
+    }
+    const before = tr.docs[i];
+    if (!before || !before.resolve(s.from).sameParent(before.resolve(s.to))) return false;
+    const m = tr.mapping.slice(i);
+    if (m.map(s.from, 1) < bStart || m.map(s.to, -1) > bEnd) return false;
+  }
+  return true;
+}
+let lastSelBlocks = new Set();
+/** A change in the edited box (Doksi's incremental Lektor marks): only the paragraph typed in (and the ones that left
+ *  or entered the selection) are drawn again at once; everything else a little later (drawMarksSoon). */
+function marksOnTransaction(tr) {
+  if (!showMarks || !editing || !ed || !tr) return;
+  const layer = stage.querySelector(':scope > #marksLayer'), sub = layer?.querySelector(`.mk-box[data-id="${editing}"]`);
+  const o = objById(editing); if (!sub || !sub._mk || !o) { drawMarksSoon(tr.docChanged ? 140 : 0); return; }
+  const sel_ = selBlocksOf(), todo = new Set();
+  if (tr.docChanged) {
+    if (!singleBlockEdit(tr)) { drawMarksSoon(140); return; }
+    const d = ed.view.nodeDOM(ed.state.selection.$from.before()); if (d && d.nodeType === 1) todo.add(d);
+  } else {
+    let same = sel_.size === lastSelBlocks.size;
+    if (same) for (const b of sel_) if (!lastSelBlocks.has(b)) { same = false; break; }
+    if (same) return;
+  }
+  for (const b of lastSelBlocks) if (!sel_.has(b)) todo.add(b);
+  for (const b of sel_) if (!lastSelBlocks.has(b)) todo.add(b);
+  if ([...todo].some(b => b.closest?.('td,th'))) { drawMarksSoon(0); return; }
+  lastSelBlocks = sel_;
+  let full = false;
+  for (const b of todo) { const r = updateBlockMarks(sub, b, ed.view.dom, stage, scale, boxStyles(o), marksFamLabel, false, MK_OPTS(), sel_.has(b)); if (!r.updated || r.layoutShifted) full = true; }
+  keepLabelsIn(sub);
+  if (full || tr.docChanged) drawMarksSoon(140);                  // the slide's reports (text off the slide…) a little later
+}
+/** Prezi: a page has margins for the labels, a slide does not – a label that would stand outside the slide (it would be
+ *  cut off) is put inside it: an indent's label below its line, the spacing labels at the box's right edge. */
+function keepLabelsIn(root) {
+  const sr = stage.getBoundingClientRect(); if (!sr.width) return;
+  for (const i of root.querySelectorAll('.mk-ind > i')) {
+    const r = i.getBoundingClientRect(), seg = i.parentElement;
+    if (r.left < sr.left) seg.classList.add('in-l'); else if (r.right > sr.right) seg.classList.add('in-r');
+  }
+  for (const d of root.querySelectorAll('.mk-devs:not(.incell)')) {
+    const r = d.getBoundingClientRect(); if (r.right <= sr.right) continue;
+    const blk = d.closest('.mk-b'), box = d.closest('.mk-box'), el = box && stage.querySelector(`.obj[data-id="${box.dataset.id}"] .ProseMirror`);
+    if (!el) continue;
+    d.classList.add('incell'); d.style.left = ((el.getBoundingClientRect().right - sr.left) / scale - 2) + 'px'; void blk;
+  }
+}
 // in an edited table: the paragraph formats of the column the cursor is in
 function inCursorColumn(td) {
   if (!editing || !ed || !ed.isActive('table')) return false;
@@ -70,7 +164,10 @@ function inCursorColumn(td) {
   return false;
 }
 setCellFilter(inCursorColumn);
-function drawMarksSoon() { if (eyeRaf) return; eyeRaf = requestAnimationFrame(() => { eyeRaf = 0; drawEye(); }); }
+function drawMarksSoon(delay = 0) {
+  const run = () => { eyeT = 0; if (eyeRaf) return; eyeRaf = requestAnimationFrame(() => { eyeRaf = 0; drawEye(); }); };
+  clearTimeout(eyeT); if (delay > 0) eyeT = setTimeout(run, delay); else run();
+}
 const sigOf = o => o.type + '|' + (o.placeholder || '') + '|' + (o.type === 'text' || o.type === 'table' ? JSON.stringify(o.doc) + (o.field || '')
   : o.type === 'image' || o.type === 'video' ? o.media : o.type === 'shape' ? [o.shape, o.fill, o.stroke, o.strokeWidth].join() : o.type === 'group' ? o.children.map(sigOf).join(';') : '');
 const FMT_NAMES = {size: 'betűméret', color: 'szín', bold: 'félkövér', italic: 'dőlt', underline: 'aláhúzás', strike: 'áthúzás', align: 'igazítás', letterSpacing: 'betűköz', upper: 'nagybetűs', font: 'betűtípus'};
@@ -138,53 +235,38 @@ function overflowing(s, slideEl) {
   }
   return out;
 }
-/** Green labels at the right edge of every selected text box, paragraph by paragraph: space before / after that is
- *  not 0 (whatever sets it), and a line spacing that differs from the template's (the style the box follows).
- *  In a table that is being edited: the paragraphs of the column the cursor is in, inside their cells. */
-function spacingLabels() {
-  const objs = flatObjects([...new Set([...selIds, ...(editing ? [editing] : [])])].map(objById).filter(Boolean)).filter(o => isTextLike(o) && !o.hidden);
-  if (!objs.length) return '';
-  const sr = stage.getBoundingClientRect(), X = v => (v - sr.left) / scale, Y = v => (v - sr.top) / scale;
-  const num = v => String(Math.round(v * 10) / 10).replace('.', ',');
-  let html = '';
-  for (const o of objs) {
-    const el = stage.querySelector(`.obj[data-id="${o.id}"]`), pm = el?.querySelector('.ProseMirror'); if (!pm) continue;
-    const right = X(el.getBoundingClientRect().right), inside = right > W - 110;      // no room beside the slide's edge: inside the box
-    const tplLine = +(stylesOf()[roleOf(o) || 'body']?.line) || 1.25;
-    for (const b of pm.querySelectorAll('p, h1, h2, h3')) {
-      const cell = b.closest('td, th');
-      if (cell && !inCursorColumn(cell)) continue;               // in a table: only the column the cursor is in
-      const cs = getComputedStyle(b), before = (parseFloat(cs.paddingTop) || 0) * PT, after = (parseFloat(cs.paddingBottom) || 0) * PT;
-      const line = +b.getAttribute('data-lh') || +o.lineHeight || 1.25, notes = [];
-      if (Math.abs(before) > 0.05) notes.push(`előtte ${num(before)} pt`);
-      if (Math.abs(after) > 0.05) notes.push(`utána ${num(after)} pt`);
-      if (Math.abs(line - tplLine) > 0.001) notes.push(`sorköz ${String(Math.round(line * 100) / 100).replace('.', ',')}`);
-      if (!notes.length) continue;
-      const lf = Math.max(10, Math.min(40, (parseFloat(cs.fontSize) || 16) * 0.4));          // the label follows the size of its text
-      const br = b.getBoundingClientRect(), y = Math.abs(after) > 0.05 ? Y(br.bottom) - lf * 1.45 : Y(br.top) + 1;
-      const cr = cell ? X(cell.getBoundingClientRect().right) : 0;                       // a cell's labels stand inside the cell, at its right edge
-      html += `<span class="mk-dev${cell || inside ? ' in' : ''}" style="--lf:${lf.toFixed(1)}px;left:${cell ? cr - 3 : inside ? right - 3 : right + 6}px;top:${Math.max(Y(br.top) + 1, y)}px">${notes.join(' · ')}</span>`;
-    }
-  }
-  return html;
-}
 let eyeIssues = [];
 function drawEye() {
   let layer = stage.querySelector(':scope > #marksLayer'); if (!layer) { layer = document.createElement('div'); layer.id = 'marksLayer'; stage.appendChild(layer); }
   eyeIssues = [];
-  if (!showMarks || sh) { layer.innerHTML = ''; return; }
+  if (!showMarks || sh) { layer.innerHTML = ''; lastSelBlocks = new Set(); return; }
+  // every text box: its own layer of Doksi's marks (the edited one is redrawn paragraph by paragraph while typing)
+  layer.innerHTML = '';
+  const sel_ = selBlocksOf(); lastSelBlocks = sel_;
+  for (const pm of stage.querySelectorAll('.obj .ProseMirror')) {
+    const el = pm.closest('.obj'), o = objById(el?.dataset.id); if (!o || !pm.offsetParent) continue;
+    const sub = document.createElement('div'); sub.className = 'mk-box'; sub.dataset.id = o.id; layer.appendChild(sub);
+    try { drawMarks(sub, pm, stage, scale, boxStyles(o), marksFamLabel, false, MK_OPTS(), o.id === editing ? sel_ : null); } catch (e) { console.warn('marks', e); }
+  }
+  keepLabelsIn(layer);
   let html = '';
-  for (const pm of stage.querySelectorAll('.obj .ProseMirror')) { const tmp = document.createElement('div'); try { drawMarks(tmp, pm, stage, scale); } catch (e) { /* skip */ } html += tmp.innerHTML; }
   const box = o => { const b = bounds(o); return `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; };
   eyeIssues = slideIssues(cur);
   eyeIssues.forEach((j, k) => {
     const txt = j.kind === 'pos' ? `${String(j.d).replace('.', ',')} px eltérés a(z) ${j.si + 1}. diához képest – ugrani fog` : `Más a formázása, mint a(z) ${j.si + 1}. dián (${j.keys.map(x => FMT_NAMES[x] || x).join(', ')})`;
     html += `<span class="mk-jump${j.kind === 'fmt' ? ' mk-fmt' : ''}" style="${box(j.o)}"><i data-fix="${k}" title="Kattints: ${j.kind === 'pos' ? 'az objektum pontosan oda kerül, ahol a másik dián áll' : 'a formázása olyan lesz, mint a másik dián'}">${txt} · javítás</i></span>`;
   });
-  html += spacingLabels();
   if (mode === 'slides' && doc.slides[cur]) for (const v of overflowing(doc.slides[cur], stage)) html += `<span class="mk-over" style="${box(v.o)}"><i>${v.over ? `A szöveg rálóg erre: ${esc(v.over.name || TYPE_LABEL[v.over.type] || 'szövegdoboz')} – nagyobb hely vagy kisebb betű kell` : `A szöveg lelóg a diáról (${v.sides})`}</i></span>`;
-  layer.innerHTML = html;
+  layer.insertAdjacentHTML('beforeend', `<div class="mk-warn">${html}</div>`);
 }
+/* the eye mode's menu: what it shows (ticking an option switches the eye mode on, so the choice is seen at once) */
+$('#popMarks').onopen = () => { for (const c of $$('#popMarks [data-mk]')) c.checked = !!marksOpts[c.dataset.mk]; };
+$('#popMarks').addEventListener('change', e => {
+  const k = e.target.dataset.mk; if (!k) return;
+  marksOpts[k] = e.target.checked; lsSet('matekosprezi.marksOpts', JSON.stringify(marksOpts));
+  if (e.target.checked && !showMarks) { showMarks = true; lsSet('matekosprezi.marks', '1'); eyeThumbsSoon(); updateRibbon(); }
+  drawMarksSoon();
+});
 /** A click on a mark's "javítás": the object takes the place / the look it has on the neighbouring slide. */
 function fixIssue(k) {
   const j = eyeIssues[k]; if (!j) return;
@@ -344,7 +426,7 @@ document.addEventListener('contextmenu', e => {
   if (t && t.closest('input, textarea, select')) return;                    // text fields keep the system's copy / paste menu
   e.preventDefault();                                                       // never the web view's own menu
   if (!t || sh) return;
-  if (spellOn && spellReady()) { const w = wordAt(e.clientX, e.clientY); if (w && !wordOk(w.word) && openSpellPopup(e, w)) return; }
+  if (spellOn && spellReady()) { const w = wordAt(e.clientX, e.clientY); if (w && !wordOk(w.word, ...charsBefore(w.node, w.start)) && openSpellPopup(e, w)) return; }
   // a right-click in the edited text outside the selection moves the cursor there first
   if (editing && ed && ed.view.dom.contains(t) && !t.closest('.math')) {
     const hit = ed.view.posAtCoords({left: e.clientX, top: e.clientY}), s0 = ed.state.selection;

@@ -12,13 +12,21 @@ const mathSpan = (tex, display) => `<span data-tex="${escA(tex)}" data-display="
 
 /* ---------- formulas in pasted HTML (as in Matekos Doksi) ---------- */
 const M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
-const ENT = { nbsp: ' ', lt: '&lt;', gt: '&gt;', amp: '&amp;', quot: '&quot;', apos: '&apos;' };
+const XML_ENT = new Set(['lt', 'gt', 'amp', 'quot', 'apos']);
+function decodeEntity(t, n) {
+  if (XML_ENT.has(n)) return t;
+  if (n === 'nbsp') return '\u00a0';
+  const doc = new DOMParser().parseFromString(`<!doctype html><body>${t}</body>`, 'text/html');
+  const v = doc.body.textContent;
+  if (!v || v === t) return t;
+  return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 /** Word puts its equations on the clipboard as OMML in a conditional comment (and a picture for other programs). */
 export function wordEquationToTeX(frag) {
   let x = frag.replace(/<(?!\/?m:)[^>]*>/g, '');                                 // Word's own HTML tags inside the equation
   x = x.replace(/<(m:[\w]+)([^>]*?)(\/?)>/g, (t, name, attrs, end) =>          // unquoted attribute values: quoted
     `<${name}${attrs.replace(/(\s[\w:-]+)=([^\s"'>/]+)/g, '$1="$2"')}${end}>`);
-  x = x.replace(/&(\w+);/g, (t, n) => ENT[n] ?? t).replace(/&(?!(?:lt|gt|amp|quot|apos|#\d+|#x[\da-f]+);)/gi, '&amp;');
+  x = x.replace(/&([a-zA-Z]\w+);/g, decodeEntity).replace(/&(?!(?:lt|gt|amp|quot|apos|#\d+|#x[\da-f]+);)/gi, '&amp;');
   const d = new DOMParser().parseFromString(`<r xmlns:m="${M_NS}">${x}</r>`, 'application/xml');
   if (d.getElementsByTagName('parsererror').length) return '';
   return [...d.documentElement.children].filter(c => /^m:oMath(Para)?$/.test(c.tagName)).map(ommlToTeX).filter(Boolean).join(' \\quad ');
@@ -120,10 +128,10 @@ export function mathmlToTeX(el) {
     if (!e) return '';
     const k = [...e.children], all = () => k.map(m).join(''), txt = e.textContent.trim();
     switch (e.localName) {
-      case 'mi': return txt.length > 1 ? (MML_FN.test(txt) ? `\\${txt} ` : `\\mathrm{${txt}}`) : uniToTeX(txt);
+      case 'mi': return [...txt].length > 1 ? (MML_FN.test(txt) ? `\\${txt} ` : `\\mathrm{${txt}}`) : uniToTeX(txt);
       case 'mn': return txt;
       case 'mo': return uniToTeX(txt) + (/^[a-z]{2,}$/i.test(txt) ? ' ' : '');
-      case 'mtext': return txt ? `\\text{${txt.replace(/[{}\\]/g, '')}}` : '';
+      case 'mtext': return txt ? `\\text{${txt.replace(/[{}\\]/g, '').replace(/([%#&$_])/g, '\\$1').replace(/\^/g, '\\^{}')}}` : '';
       case 'mspace': return '\\,';
       case 'msup': return `{${m(k[0])}}^{${m(k[1])}}`;
       case 'msub': return `{${m(k[0])}}_{${m(k[1])}}`;
@@ -160,8 +168,8 @@ const SKIP = /^(SCRIPT|STYLE|HEAD|TITLE|META|LINK|NOSCRIPT|IMG|PICTURE|SVG|OBJEC
 /** Numbering style of a list from its first number as Word wrote it ("a)", "1)", "I.", …); null = 1. 2. 3. */
 function numStyleOf(sym) {
   if (/^\d+\)$/.test(sym)) return 'decimal-paren';
-  if (/^[ivxlcdm]+[.)]$/.test(sym)) return 'lower-roman';
-  if (/^[IVXLCDM]+[.)]$/.test(sym)) return 'upper-roman';
+  if (/^(?:i|[ivxlcdm]{2,})\.$|^[ivxlcdm]{2,}\)$/.test(sym)) return 'lower-roman';
+  if (/^(?:I|[IVXLCDM]{2,})\.$|^[IVXLCDM]{2,}\)$/.test(sym)) return 'upper-roman';
   if (/^[a-z][.)]$/.test(sym)) return 'lower-alpha';
   if (/^[A-Z][.)]$/.test(sym)) return 'upper-alpha';
   return null;
@@ -224,7 +232,7 @@ export function cleanPastedHTML(html, opts = {}) {
       if (c.tagName === 'U' || (cs && /underline/.test(cs.textDecoration || cs.textDecorationLine || ''))) s2.u = true;
       if (c.tagName === 'SUP' || va === 'super') { s2.sup = true; s2.sub = false; }
       if (c.tagName === 'SUB' || va === 'sub') { s2.sub = true; s2.sup = false; }
-      if (c.tagName === 'A' && c.getAttribute('href')) s2.a = c.getAttribute('href');
+      if (c.tagName === 'A' && c.getAttribute('href') && /^(https?:|mailto:)/i.test(c.getAttribute('href').trim())) s2.a = c.getAttribute('href').trim();
       if (c.tagName === 'UL' || c.tagName === 'OL') {                    // a list stays a list, with its levels
         flush();
         const items = [];
