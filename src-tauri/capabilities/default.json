@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Only the files the user chose (open / save dialog, double-click) can be read or written – they are added to the scope at runtime and remembered (persisted scope). Presentations and template files are saved by the app's own save_file command (atomic); renaming by rename_document. Exported PowerPoint / PDF files are written to the place chosen in the save dialog.",
   "windows": [
-    "main"
+    "main",
+    "win-*"
   ],
   "permissions": [
     "core:default",

@@ -128,11 +128,16 @@ export async function saveExport(blob, title, ext, label) {
   return download(safeName(title) + '.' + ext, blob);
 }
 
+/** Desktop: pick a presentation's path in the open dialog without reading it yet (e.g. to open it in a new window). */
+export async function pickPresentationPath() {
+  const {open} = await import('@tauri-apps/plugin-dialog');
+  const path = await open({multiple: false, filters: [{name: 'Matekos Prezi bemutató', extensions: ['mprezi']}]});
+  return path || null;
+}
 /** Pick a .mprezi file. Returns {data: ArrayBuffer, path, name} or null. */
 export async function openPresentation() {
   if (isTauri()) {
-    const {open} = await import('@tauri-apps/plugin-dialog');
-    const path = await open({multiple: false, filters: [{name: 'Matekos Prezi bemutató', extensions: ['mprezi']}]});
+    const path = await pickPresentationPath();
     if (!path) return null;
     return openPathFile(path);
   }
@@ -174,13 +179,33 @@ export async function openPathFile(path) {
   await noteStamp(path);
   return {data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), path, name: baseName(path)};
 }
-/** Desktop: files the operating system asked us to open (double-click), plus later requests. */
+/** Desktop: files the operating system asked us to open (double-click), plus later requests. The first file opens in
+ *  this window, every further one in a window of its own (as in Matekos Doksi). Only this window listens: the desktop
+ *  side sends a later request to one window (the one in front), not to all of them. */
 export async function watchOpenedFiles(onFile) {
   const {invoke} = await import('@tauri-apps/api/core');
-  const {listen} = await import('@tauri-apps/api/event');
-  await listen('open-files', e => { const p = e.payload && e.payload[0]; if (p) onFile(p); });
+  const {getCurrentWebviewWindow} = await import('@tauri-apps/api/webviewWindow');
+  const extras = async paths => { for (const p of paths) { try { await openNewWindow({path: p}); } catch (e) { /* ignore */ } } };
+  await getCurrentWebviewWindow().listen('open-files', async e => {
+    const paths = (Array.isArray(e.payload) ? e.payload : [e.payload]).filter(p => typeof p === 'string' && p);
+    if (!paths.length) return;
+    await onFile(paths[0]);
+    await extras(paths.slice(1));
+  });
   const first = await invoke('take_opened_files');
-  return first && first.length ? first[0] : null;
+  const list = Array.isArray(first) ? first.filter(Boolean) : [];
+  await extras(list.slice(1));
+  return list.length ? list[0] : null;
+}
+/** Desktop: open another, independent window of the app – with a new, empty presentation ({mode: 'new'}) or with a
+ *  presentation file ({path}); without options it starts like the app itself (home screen). */
+export async function openNewWindow(opts = null) {
+  if (!isTauri()) throw new Error('Új ablak megnyitása csak az asztali (Windows / macOS) alkalmazásban érhető el.');
+  const {invoke} = await import('@tauri-apps/api/core');
+  let query = '';
+  if (opts && opts.path) query = '?open=' + encodeURIComponent(opts.path);
+  else if (opts && opts.mode === 'new') query = '?action=new';
+  await invoke('open_new_window', {query: query || null});
 }
 
 /* ---------- autosave: the last state survives a crash or a closed window ----------
@@ -273,7 +298,9 @@ export function autosave(value) {
   return saveChain;
 }
 /** Start-up: the state this window continues with ({doc, media, title, path, handle, dirty} or null). */
-export async function loadAutosave() {
+/** The last state of this window (or of the newest window no longer running). `fresh`: a new window that starts with a
+ *  new or a given presentation – it takes a slot of its own and continues none (the others stay recoverable drafts). */
+export async function loadAutosave(fresh = false) {
   let db = null;
   try {
     db = await idb();
@@ -284,6 +311,17 @@ export async function loadAutosave() {
 
     let own = null; try { own = sessionStorage.getItem(SLOT_KEY); } catch (e) { own = null; }
     drafts = [];
+    if (fresh && !own) {
+      slot = newSlot(); claim(slot, true);
+      try { sessionStorage.setItem(SLOT_KEY, slot); } catch (e) { /* ignore */ }
+      const ids = (await req(store('readonly').getAllKeys())).filter(k => typeof k === 'string' && k.startsWith('doc:')).map(k => k.slice(4));
+      const live = await liveSlots(), free = [];
+      for (const id of ids) if (id !== slot && !live.has(id)) { const v = await req(store('readonly').get('doc:' + id)); if (v) free.push({id, v}); }
+      free.sort((a, b) => (b.v.at || 0) - (a.v.at || 0));
+      for (const {id, v} of free) if (v.dirty && v.doc) drafts.push(draftInfo(id, v));
+      wroteMedia = new Map();
+      return null;
+    }
     if (own) { slot = own; claim(slot, true); }                 // the same window after a reload (font change)
     else {
       const ids = (await req(store('readonly').getAllKeys())).filter(k => typeof k === 'string' && k.startsWith('doc:')).map(k => k.slice(4));

@@ -10,7 +10,7 @@ import { familyFiles, FONT_SETS, DEFAULT_FONT, applyTextFont, loadTextFamily, al
 import { openMathEditor, isMathEditorOpen, applyMathEditor } from '../mathEditor.js';
 import { tableContext, changeListLevel } from '../editor/extensions.js';
 import { svg as svgIcon } from '../icons.js';
-import { saveTemplateFile, updateTemplateFile, openTemplateFile, templateFilePath, renameCurrentFile, currentFileExists, changedElsewhere, pickFile, isTauri, savePresentation, saveExport, openPresentation, openPathFile, watchOpenedFiles, setCurrentPath, getCurrentPath, getCurrentHandle, setCurrentHandle, currentFileName, autosave, loadAutosave, recoverableDrafts, takeDraft, dropDraft, shelveDraft, recentFiles, forgetRecent } from '../files.js';
+import { saveTemplateFile, updateTemplateFile, openTemplateFile, templateFilePath, renameCurrentFile, currentFileExists, changedElsewhere, pickFile, isTauri, savePresentation, saveExport, openPresentation, pickPresentationPath, openNewWindow, openPathFile, watchOpenedFiles, setCurrentPath, getCurrentPath, getCurrentHandle, setCurrentHandle, currentFileName, autosave, loadAutosave, recoverableDrafts, takeDraft, dropDraft, shelveDraft, recentFiles, forgetRecent } from '../files.js';
 import { Anim } from './anim.js';
 import { splitSlide, mergeRun, findRuns, clicksOf } from './steps.js';
 import { partCount, markDoc, partPieces, partEls, setPartVis, refreshParts, deepPieces } from './parts.js';

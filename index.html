@@ -11,7 +11,7 @@
 <header class="app" id="app">
   <div class="bar1">
     <div class="b1left">
-      <button class="btn menubtn wbtn" data-pop="popFile" id="bFile" title="Új bemutató, megnyitás, kezdőképernyő"><span>Fájl</span><svg class="ddi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn menubtn wbtn" data-pop="popFile" id="bFile" title="Új bemutató, megnyitás, importálás"><span>Fájl</span><svg class="ddi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <button class="btn menubtn" data-pop="popExport" id="bExport" title="Exportálás PowerPoint-bemutatóba vagy PDF-be"><span>Exportálás</span><svg class="ddi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <span class="split wbtn"><button class="btn primary" id="bSave" title="Mentés a bemutató fájljába (Ctrl/⌘+S) – csak az első mentéskor kérdez rá a helyre">Mentés</button><button class="btn primary splitdd" data-pop="popSave" title="Mentés másként" aria-label="Mentés másként"><svg class="ddi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></span>
       <span class="b1sep"></span>
@@ -292,25 +292,26 @@
 
 </div>
 <div class="pop" id="popFile" hidden>
-  <button class="pitem mitem" id="fNew"><span class="cico" data-icon="fileNew"></span><span class="clbl">Új bemutató</span></button>
-  <button class="pitem mitem" id="fOpen"><span class="cico" data-icon="folderOpen"></span><span class="clbl">Megnyitás…</span></button>
+  <button class="pitem mitem" id="fNew"><span class="cico" data-icon="fileNew"></span><span class="clbl">Új bemutató</span><span class="phint">Ctrl/⌘+N</span></button>
+  <button class="pitem mitem" id="fOpen" aria-haspopup="menu" aria-expanded="false"><span class="cico" data-icon="folderOpen"></span><span class="clbl">Megnyitás</span><span class="phint">Ctrl/⌘+O</span><span class="subarr" data-icon="chevR"></span></button>
   <button class="pitem mitem" id="fImport"><span class="cico" data-icon="fileImport"></span><span class="clbl">PowerPoint importálása (.pptx)…</span></button>
   <div class="psep"></div>
-  <button class="pitem mitem" id="fHelp"><span class="cico" data-icon="help"></span><span class="clbl">Súgó és billentyűparancsok</span><span class="phint">F1</span></button>
   <button class="pitem mitem" id="fTheme"></button>
-  <button class="pitem mitem" id="fHome"><span class="cico" data-icon="home"></span><span class="clbl">Kezdőképernyő</span></button>
+  <button class="pitem mitem" id="fHelp"><span class="cico" data-icon="help"></span><span class="clbl">Súgó és billentyűparancsok</span><span class="phint">F1</span></button>
+  <button class="pitem mitem" id="fUpdates"><span class="cico" data-icon="update"></span><span class="clbl">Frissítések keresése</span><span class="phint" id="fVer"></span></button>
 </div>
-<div class="pop" id="popExport" hidden>
-  <button class="pitem" id="expPptx2">PowerPoint-bemutató (.pptx) – animációkkal</button>
-  <button class="pitem" id="expPdf2">PDF – diánként egy oldal</button>
-  <button class="pitem" id="expPdfSteps2">PDF – lépésenként egy oldal</button>
+<div class="pop menu" id="popOpenSub" hidden></div>
+<div class="pop menu" id="popExport" hidden>
+  <button class="pitem mitem" id="expPptx2"><span class="cico" data-icon="filePptx"></span><span class="clbl">PowerPoint (.pptx)</span><span class="phint">animációkkal</span></button>
+  <button class="pitem mitem" id="expPdf2"><span class="cico" data-icon="filePdf"></span><span class="clbl">PDF</span><span class="phint">diánként egy oldal</span></button>
+  <button class="pitem mitem" id="expPdfSteps2"><span class="cico" data-icon="fileSteps"></span><span class="clbl">PDF lépésenként</span><span class="phint">lépésenként egy oldal</span></button>
 </div>
 <div class="pop" id="popZoom" hidden>
   <button class="pitem" data-zoom="auto">Illesztés</button>
   <button class="pitem" data-zoom="50">50%</button><button class="pitem" data-zoom="75">75%</button><button class="pitem" data-zoom="100">100%</button><button class="pitem" data-zoom="125">125%</button><button class="pitem" data-zoom="150">150%</button>
 </div>
 <div class="pop" id="popSave" hidden>
-  <button class="pitem" id="fSaveAs">Mentés másként…</button>
+  <button class="pitem" id="fSaveAs">Mentés másként… <span class="phint">Ctrl/⌘+Shift+S</span></button>
 </div>
 <div class="pop menu" id="popAlign" hidden>
   <button class="pitem mitem" data-align="left"><span class="cico" data-icon="alignL"></span><span class="clbl">Balra igazítás</span></button>
@@ -338,10 +339,11 @@
   <div class="home-card">
     <img class="home-logo-img" src="/app-icon.png" alt="" width="84" height="84">
     <h1>Matekos Prezi</h1>
-    <p class="home-sub home-ver"></p>
+    <p class="home-sub home-ver" id="homeVer"></p>
     <div class="home-btns">
       <button class="hbtn primary" id="homeNew"><span class="hico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span>Új bemutató</button>
       <button class="hbtn" id="homeOpen"><span class="hico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/></svg></span>Meglévő megnyitása</button>
+      <button class="hbtn" id="homePptx"><span class="hico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 15l3 3 3-3M12 12v6"/></svg></span>PowerPoint (.pptx) importálása</button>
     </div>
     <div class="home-list" id="homeResumeBox" hidden><h2>Folytatás</h2><div class="hrow"><button class="hitem" id="homeResume"><b></b><span></span></button></div></div>
     <div class="home-list" id="homeDrafts" hidden></div>

@@ -95,7 +95,17 @@ async function doSave(saveAs) {
     setStatus('A mentés nem sikerült'); alertBox(m);
   } finally { saving = false; }
 }
+/** A presentation always has a slide: the editor cannot delete the last one, but a file from elsewhere (a template saved
+ *  as a presentation, another program) may have none – it gets an empty title slide (another layout when it has no
+ *  title layout). A file without any layout is left as it is. */
+function ensureSlide(d) {
+  if (d.slides?.length) return d;
+  const keys = Object.keys(d.templates || {}); if (!keys.length) return d;
+  d.slides = [makeSlide(d, keys.includes('cimdia') ? 'cimdia' : keys[0])];
+  return d;
+}
 function loadDocument(d, m, name, path, handle, asDirty) {
+  ensureSlide(d);
   setCurrentHandle(handle ?? null);
   doc = d; media = m; if (name) doc.title = name.replace(/\.(mprezi|pptx)$/i, '');   // the file's own name
   doc.font = FONT_SETS[doc.font] ? doc.font : DEFAULT_FONT;
@@ -103,14 +113,17 @@ function loadDocument(d, m, name, path, handle, asDirty) {
   mode = 'slides'; cur = 0; setSel([]); curAnim = null; setCurrentPath(path ?? null);
   resetHistory(); if (asDirty) { dirty = true; setStatus(); } renderAll(); fitStage();
 }
+/** Opens a picked / given file in this window. True when it opened. */
 async function openResult(r) {
-  if (!r) return;
+  if (!r) return false;
   sessionOpen = true; showHome(false);
   try {
     const {doc: d, media: m, newer} = await unpackMprezi(r.data);
-    if (newer && !await confirmBox(`Ez a bemutató a Matekos Prezi ${newer} vagy újabb verziójával készült, ez a program pedig a ${APP_VERSION}-s. Egyes részei (animációk, szövegek) itt hiányozhatnak vagy hibásan jelenhetnek meg. Frissítsd a programot! Megnyitod így is?`, 'Megnyitás így is')) return;
-    loadDocument(d, m, r.name, r.path, r.handle); saveSoon(); toast('Megnyitva: ' + r.name); setStatus('Megnyitva: ' + r.name); }
-  catch (e) { toast('A fájl nem nyitható meg: ' + errText(e)); }
+    if (newer && !await confirmBox(`Ez a bemutató a Matekos Prezi ${newer} vagy újabb verziójával készült, ez a program pedig a ${APP_VERSION}-s. Egyes részei (animációk, szövegek) itt hiányozhatnak vagy hibásan jelenhetnek meg. Frissítsd a programot! Megnyitod így is?`, 'Megnyitás így is')) return false;
+    loadDocument(d, m, r.name, r.path, r.handle); saveSoon(); toast('Megnyitva: ' + r.name); setStatus('Megnyitva: ' + r.name);
+    return true;
+  }
+  catch (e) { toast('A fájl nem nyitható meg: ' + errText(e)); return false; }
 }
 /** May this window's presentation be replaced by another one? Unsaved work made in this session asks first; a draft
  *  that only came back from the last session (and was not touched) is put aside as a recoverable draft instead. */
@@ -182,8 +195,54 @@ $('#bFile').onclick = e => showPop('popFile', e.currentTarget);
 $('#expPptx2').onclick = () => doExport('pptx');
 $('#expPdf2').onclick = () => doExport('pdf');
 $('#expPdfSteps2').onclick = () => doExport('pdfSteps');
-$('#fNew').onclick = () => { closePops(); newPresentation(); };
-$('#fOpen').onclick = () => { closePops(); doOpen(); };
+/* File menu (as in Matekos Doksi): a new presentation and the presentations opened from the "Megnyitás" submenu come in
+   a window of their own in the desktop app – the one in this window stays as it is */
+$('#fNew').onclick = async () => {
+  closePops();
+  if (isTauri()) { try { await openNewWindow({mode: 'new'}); return; } catch (e) { toast(errText(e)); } }
+  newPresentation();
+};
+/* "Megnyitás" submenu: hover or click opens it – Browse (the open dialog) and the recently used presentations */
+const openSub = $('#popOpenSub');
+let openSubT = 0;
+function hideOpenSub() {
+  clearTimeout(openSubT);
+  openSub.hidden = true;
+  $('#fOpen').classList.remove('sub-on'); $('#fOpen').setAttribute('aria-expanded', 'false');
+}
+function showOpenSub() {
+  clearTimeout(openSubT);
+  if ($('#popFile').hidden) return;
+  const rc = isTauri() ? recentFiles().slice(0, 8) : [];
+  openSub.innerHTML = `<button class="pitem mitem" data-open="browse"><span class="cico">${svgIcon('folderOpen')}</span><span class="clbl">Tallózás a fájlböngészőből…</span></button>`
+    + (rc.length ? '<div class="psep"></div><div class="ptitle">Legutóbbi bemutatók</div>' + rc.map(r => {
+      const n = r.path.split(/[\\/]/).pop();
+      return `<button class="pitem mitem" data-open-path="${esc(r.path)}" title="${esc(r.path)}"><span class="clbl">${esc(n.replace(/\.mprezi$/i, ''))}</span><span class="phint">${esc(homeDate(r.at))}</span></button>`;
+    }).join('') : '');
+  const fr = $('#fOpen').getBoundingClientRect();
+  openSub.hidden = false;
+  let left = fr.right + 4;
+  if (left + openSub.offsetWidth > innerWidth - 8) left = Math.max(8, fr.left - openSub.offsetWidth - 4);
+  openSub.style.left = left + 'px';
+  openSub.style.top = Math.min(Math.max(8, fr.top - 4), Math.max(8, innerHeight - openSub.offsetHeight - 8)) + 'px';
+  $('#fOpen').classList.add('sub-on'); $('#fOpen').setAttribute('aria-expanded', 'true');
+}
+$('#fOpen').addEventListener('pointerenter', showOpenSub);
+$('#fOpen').addEventListener('click', e => { e.stopPropagation(); showOpenSub(); const b = openSub.querySelector('.pitem'); if (b && popByKey) b.focus(); });
+$('#popFile').addEventListener('pointerover', e => {
+  const it = e.target.closest('.pitem');
+  if (it && it.id !== 'fOpen') { clearTimeout(openSubT); openSubT = setTimeout(hideOpenSub, 120); }
+});
+openSub.addEventListener('pointerenter', () => clearTimeout(openSubT));
+openSub.addEventListener('click', async e => {
+  const b = e.target.closest('[data-open], [data-open-path]'); if (!b) return;
+  closePops();
+  if (!isTauri()) { if (b.dataset.open === 'browse') doOpen(); else openRecent(b.dataset.openPath); return; }
+  try {
+    const path = b.dataset.open === 'browse' ? await pickPresentationPath() : b.dataset.openPath;
+    if (path) await openNewWindow({path});
+  } catch (err) { toast('A fájl nem nyitható meg: ' + errText(err)); }
+});
 $('#fImport').onclick = () => { closePops(); importPowerPoint(); };
 $('#fSaveAs').onclick = () => { closePops(); doSave(true); };
 document.querySelector('.splitdd').onclick = e => showPop('popSave', e.currentTarget);
@@ -337,9 +396,10 @@ $('#home').addEventListener('click', async e => {
   if (b.dataset.droprecent) { forgetRecent(b.dataset.droprecent); renderHomeLists(); return; }
   if (await confirmBox('Biztosan elveted ezt a nem mentett bemutatót? Később már nem állítható vissza.', 'Elvetés')) { await dropDraft(b.dataset.dropdraft); renderHomeLists(); }
 });
-$('.home-ver').textContent = 'v' + APP_VERSION;
+$('#homeVer').textContent = 'v' + APP_VERSION;
 $('#homeNew').onclick = newPresentation;
 $('#homeOpen').onclick = doOpen;
+$('#homePptx').onclick = () => importPowerPoint();
 $('#homeResume').onclick = () => { sessionOpen = true; showHome(false); };
 let sessionOpen = false;            // a presentation was opened / created / continued in this session
 /* colour theme: dark (default on every platform) or light; also the desktop window's own title bar */
@@ -351,7 +411,8 @@ function applyTheme(t) {
 }
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 $('#fTheme').onclick = () => { closePops(); applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
-$('#fHome').onclick = () => { closePops(); sessionOpen = true; if (editing) exitEdit(); clearTimeout(autoT); autosave(autoValue()); showHome(true); };
+$('#fVer').textContent = 'v' + APP_VERSION;
+$('#fUpdates').onclick = () => { closePops(); openLink('https://github.com/mr-kardos/matekos-prezi/releases'); };
 /* a message at the bottom: long enough on screen to be read (longer messages stay longer, as in Matekos Doksi);
    a click closes it */
 function toast(t, ms) {

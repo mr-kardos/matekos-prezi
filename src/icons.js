@@ -106,6 +106,11 @@ export const ICONS = {
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17.2h.01"/>',
   home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h4.5v-6h3v6H18V9.5"/>',
+  filePdf: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 14h6M9 17h4"/>',
+  filePptx: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M10 18v-6h2.5a1.75 1.75 0 0 1 0 3.5H10"/>',
+  fileSteps: '<path d="M8 3h8l4 4v11H8z"/><path d="M16 3v4h4M5 7v14h11"/>',
+  update: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
+  chevR: '<path d="m9 6 6 6-6 6"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>'
 };

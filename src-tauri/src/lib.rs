@@ -1,18 +1,76 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::{Emitter, Manager};
 use tauri_plugin_fs::FsExt;
 
-/// Files the app was asked to open (double-clicked .mprezi / .mpsab files), waiting for the window to pick them up.
-struct OpenedFiles(Mutex<Vec<String>>);
+/// Files the app was asked to open (double-clicked .mprezi / .mpsab files), waiting for the window to pick them up
+/// (as in Matekos Doksi). `listener_ready`: a window has asked for them once, so later requests (macOS) can be sent
+/// to a window directly instead of waiting here.
+struct OpenedFilesState {
+    queue: Vec<String>,
+    #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
+    listener_ready: bool,
+}
+
+impl OpenedFilesState {
+    fn new(initial: Vec<String>) -> Self {
+        Self { queue: initial, listener_ready: false }
+    }
+
+    fn take(&mut self) -> Vec<String> {
+        self.listener_ready = true;
+        std::mem::take(&mut self.queue)
+    }
+
+    #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
+    fn enqueue(&mut self, paths: &[String]) {
+        self.queue.extend(paths.iter().cloned());
+        if self.queue.len() > 32 {
+            let drain = self.queue.len() - 32;
+            self.queue.drain(..drain);
+        }
+    }
+}
+
+struct OpenedFiles(Mutex<OpenedFilesState>);
+
+/// The number of the next extra window (`win-1`, `win-2`, …; the first window is `main`).
+static NEXT_WIN: AtomicU64 = AtomicU64::new(1);
 
 #[tauri::command]
 fn take_opened_files(state: tauri::State<OpenedFiles>) -> Vec<String> {
-    std::mem::take(&mut *state.0.lock().unwrap())
+    state.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// The page a new window loads: the app itself, with `?action=new` (a new presentation) or `?open=<path>` (a file).
+/// Anything else is ignored, so the window can never load another page.
+fn new_window_url(query: Option<&str>) -> String {
+    match query {
+        Some(q) if q == "?action=new" || (q.starts_with("?open=") && q.len() > 6 && !q.contains('#')) => format!("index.html{q}"),
+        _ => "index.html".to_string(),
+    }
+}
+
+/// Opens another, independent window of the app (File menu: a new presentation, or a presentation from the open
+/// submenu), as in Matekos Doksi. It must be `async`: Tauri then builds the window off the Windows WebView2 main
+/// thread (a synchronous command would deadlock in `build()`).
+#[tauri::command]
+async fn open_new_window(app: tauri::AppHandle, query: Option<String>) -> Result<String, String> {
+    let label = format!("win-{}", NEXT_WIN.fetch_add(1, Ordering::Relaxed));
+    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(new_window_url(query.as_deref()).into()))
+        .title("Matekos Prezi")
+        .inner_size(1440.0, 900.0)
+        .min_inner_size(640.0, 520.0)
+        .theme(Some(tauri::Theme::Dark))
+        .disable_drag_drop_handler()
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(label)
 }
 
 /// Writes a file so that a crash, a power cut or a full disk in the middle of saving can never ruin the previous
@@ -186,8 +244,8 @@ pub fn run() {
         // the files the user chose stay usable after a restart (recent presentations, the one being edited)
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(OpenedFiles(Mutex::new(files.clone())))
-        .invoke_handler(tauri::generate_handler![take_opened_files, save_file, rename_document, file_stamp, allow_own_file, clipboard_rtf])
+        .manage(OpenedFiles(Mutex::new(OpenedFilesState::new(files.clone()))))
+        .invoke_handler(tauri::generate_handler![take_opened_files, save_file, rename_document, file_stamp, allow_own_file, clipboard_rtf, open_new_window])
         .build(tauri::generate_context!())
         .expect("error while running Matekos Prezi");
 
@@ -208,10 +266,28 @@ pub fn run() {
             for p in &paths {
                 let _ = handle.fs_scope().allow_file(p);
             }
+            // one window gets the files (the one in front, or else the first one) – not every open window
             if let Some(state) = handle.try_state::<OpenedFiles>() {
-                state.0.lock().unwrap().extend(paths.iter().cloned());
+                let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
+                let wins = handle.webview_windows();
+                let target = if guard.listener_ready {
+                    wins.values()
+                        .find(|w| w.is_focused().unwrap_or(false))
+                        .cloned()
+                        .or_else(|| handle.get_webview_window("main"))
+                        .or_else(|| wins.values().next().cloned())
+                } else {
+                    None
+                };
+                match target {
+                    Some(win) if !paths.is_empty() => {
+                        drop(guard);
+                        let _ = win.set_focus();
+                        let _ = handle.emit_to(win.label(), "open-files", paths);
+                    }
+                    _ => guard.enqueue(&paths),
+                }
             }
-            let _ = handle.emit("open-files", paths);
         }
         let _ = (&handle, &event);
     });
@@ -219,7 +295,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{own_file, split_body, write_atomic};
+    use super::{new_window_url, own_file, split_body, write_atomic, OpenedFilesState};
     use std::fs;
 
     #[test]
@@ -279,5 +355,31 @@ mod tests {
         assert_eq!(p, path);
         assert_eq!(d, &[0, 1, 2, 255]);
         assert!(split_body(&[9, 0, 0, 0, 1]).is_err());
+    }
+
+    #[test]
+    fn a_new_window_loads_only_the_app_itself() {
+        assert_eq!(new_window_url(None), "index.html");
+        assert_eq!(new_window_url(Some("?action=new")), "index.html?action=new");
+        assert_eq!(new_window_url(Some("?open=C%3A%5Ca.mprezi")), "index.html?open=C%3A%5Ca.mprezi");
+        assert_eq!(new_window_url(Some("?open=")), "index.html");
+        assert_eq!(new_window_url(Some("https://example.com")), "index.html");
+        assert_eq!(new_window_url(Some("/../x.html")), "index.html");
+        assert_eq!(new_window_url(Some("?open=a#b")), "index.html");
+    }
+
+    #[test]
+    fn opened_files_wait_for_the_first_window_and_are_capped() {
+        let mut st = OpenedFilesState::new(vec!["a.mprezi".into()]);
+        assert!(!st.listener_ready);
+        st.enqueue(&["b.mprezi".into()]);
+        assert_eq!(st.take(), vec!["a.mprezi", "b.mprezi"]);
+        assert!(st.listener_ready);
+        assert!(st.take().is_empty());
+        let many: Vec<String> = (0..40).map(|i| format!("{i}.mprezi")).collect();
+        st.enqueue(&many);
+        let capped = st.take();
+        assert_eq!(capped.len(), 32);
+        assert_eq!(capped[0], "8.mprezi");
     }
 }

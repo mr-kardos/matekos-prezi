@@ -101,6 +101,11 @@ for (const file of compat) {
     const saved = await page.evaluate(() => window.mprezi.packMprezi().then(u => [...u]));
     const a = await manifestOf(bytes), b = await manifestOf(new Uint8Array(saved));
     delete a.m.title; delete b.m.title;                                // the title follows the file name
+    if (!a.m.slides?.length) {                                          // a template file without slides gets one empty slide
+      assert.equal(b.m.slides.length, 1, 'one empty slide added'); assert.ok(b.m.templates[b.m.slides[0].template], 'on a layout of the file');
+      b.m.slides = a.m.slides;
+    }
+    if (a.m.comments === undefined && Array.isArray(b.m.comments) && !b.m.comments.length) delete b.m.comments;   // no comments either way
     assert.deepEqual(b.media, Object.fromEntries(Object.entries(a.media).filter(([k]) => k in b.media)), 'pictures and videos unchanged');
     for (const part of ['slides', 'templates', 'master', 'styles', 'colors', 'comments', 'font', 'size'])
       assert.deepEqual(diff(b.m[part], a.m[part], part), [], `${part} unchanged by open + save`);
@@ -415,4 +420,125 @@ test('the ¶ of a paragraph ending in a formula stands after the formula (closed
   });
   assert.ok(r.pil.some(x => Math.abs(x - r.end) < 6), `¶ at ${r.pil.join(', ')}, the formula ends at ${r.end}`);
   noErrors('pilcrow');
+});
+
+/* ---------- the look and the windows of Matekos Doksi: home screen, File / Open / Export menus, template box ---------- */
+/** A second page of the app (its own window: own sessionStorage, the same autosave store). */
+async function otherWindow(query = '') {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errs = []; p.on('pageerror', e => errs.push(String(e.stack || e)));
+  await p.goto(url + query, { waitUntil: 'load' });
+  await p.waitForFunction(() => !!window.mprezi, null, { timeout: 8000 });
+  await p.waitForTimeout(300);
+  return { p, errs };
+}
+
+test('home screen: new, open and PowerPoint import, the version, the wide lists (as in Matekos Doksi)', async () => {
+  const { p, errs } = await otherWindow();
+  const r = await p.evaluate(() => ({
+    shown: !document.querySelector('#home').hidden,
+    btns: [...document.querySelectorAll('#home .home-btns .hbtn')].map(b => [b.id, b.textContent.trim()]),
+    ver: document.querySelector('#homeVer').textContent,
+    card: getComputedStyle(document.querySelector('.home-card')).maxWidth,
+    list: getComputedStyle(document.querySelector('.home-list')).maxWidth
+  }));
+  assert.ok(r.shown, 'the app starts on the home screen');
+  assert.deepEqual(r.btns, [['homeNew', 'Új bemutató'], ['homeOpen', 'Meglévő megnyitása'], ['homePptx', 'PowerPoint (.pptx) importálása']]);
+  assert.match(r.ver, /^v\d+\.\d+\.\d+/);
+  assert.equal(r.card, '720px'); assert.equal(r.list, '692px');
+  await p.close(); assert.deepEqual(errs, []);
+});
+
+test('File menu in the order of Matekos Doksi; "Megnyitás" opens a submenu on hover; no home screen item', async () => {
+  await freshDoc('fajlmenu');
+  await page.click('#bFile'); assert.ok(await until(() => !document.querySelector('#popFile').hidden));
+  const items = await page.evaluate(() => [...document.querySelector('#popFile').children].map(e => e.classList.contains('psep') ? '—' : e.id));
+  assert.deepEqual(items, ['fNew', 'fOpen', 'fImport', '—', 'fTheme', 'fHelp', 'fUpdates']);
+  assert.match(await page.textContent('#fVer'), /^v\d+\.\d+\.\d+/);
+  assert.match(await page.textContent('#fNew'), /Ctrl\/⌘\+N/); assert.match(await page.textContent('#fOpen'), /Ctrl\/⌘\+O/);
+  await page.hover('#fOpen');
+  assert.ok(await until(() => !document.querySelector('#popOpenSub').hidden), 'the submenu opened on hover');
+  const sub = await page.evaluate(() => {
+    const s = document.querySelector('#popOpenSub').getBoundingClientRect(), f = document.querySelector('#fOpen').getBoundingClientRect();
+    return { browse: !!document.querySelector('#popOpenSub [data-open="browse"]'), right: s.left >= f.right - 1, expanded: document.querySelector('#fOpen').getAttribute('aria-expanded') };
+  });
+  assert.deepEqual(sub, { browse: true, right: true, expanded: 'true' });
+  await page.hover('#fImport');
+  assert.ok(await until(() => document.querySelector('#popOpenSub').hidden), 'leaving for another item closes the submenu');
+  await page.hover('#fOpen'); assert.ok(await until(() => !document.querySelector('#popOpenSub').hidden));
+  await page.keyboard.press('Escape');
+  assert.ok(await until(() => document.querySelector('#popFile').hidden && document.querySelector('#popOpenSub').hidden), 'Esc closes both');
+  noErrors('File menu');
+});
+
+test('Export menu: icons and notes like the menus of Matekos Doksi; the template box folds up and stays so', async () => {
+  await freshDoc('exportmenu');
+  await page.click('#bExport'); assert.ok(await until(() => !document.querySelector('#popExport').hidden));
+  const ex = await page.evaluate(() => [...document.querySelectorAll('#popExport .mitem')].map(b => [b.id, !!b.querySelector('.cico svg'), b.querySelector('.clbl').textContent, b.querySelector('.phint')?.textContent]));
+  assert.deepEqual(ex, [['expPptx2', true, 'PowerPoint (.pptx)', 'animációkkal'], ['expPdf2', true, 'PDF', 'diánként egy oldal'], ['expPdfSteps2', true, 'PDF lépésenként', 'lépésenként egy oldal']]);
+  assert.ok(await page.evaluate(() => document.querySelector('#popExport').classList.contains('menu')));
+  await page.keyboard.press('Escape');
+  await page.click('#bTpl');
+  assert.ok(await until(() => !!document.querySelector('#props section.psec.presetbox[data-sec="presets"]')), 'the template box is a section');
+  const box = () => page.evaluate(() => { const s = document.querySelector('#props .presetbox'); return { closed: s.classList.contains('closed'), cards: s.querySelector('.pbgrid').offsetParent !== null, label: s.querySelector('.psec-h').textContent.trim() }; });
+  assert.deepEqual(await box(), { closed: false, cards: true, label: 'Sablonok' });
+  await page.click('#props .presetbox .psec-h');
+  assert.deepEqual(await box(), { closed: true, cards: false, label: 'Sablonok' });
+  await page.click('#bTpl'); await page.click('#bTpl');                 // closed and opened again: it stays folded up
+  assert.ok(await until(() => !!document.querySelector('#props .presetbox')));
+  assert.equal((await box()).closed, true);
+  await page.click('#props .presetbox .psec-h');
+  assert.equal((await box()).closed, false);
+  await page.click('#bTpl');
+  noErrors('export menu and template box');
+});
+
+test('desktop: New, Browse and a recent file open a new window (open_new_window), the window stays as it is', async () => {
+  const { p, errs } = await otherWindow();
+  await p.evaluate(() => {
+    window.__calls = [];
+    localStorage.setItem('matekosprezi.recent', JSON.stringify([{ path: 'C:\\Órák\\első bemutató.mprezi', at: Date.now() }]));
+    // the desktop app's bridge, only for the File menu (set after the start, so the page itself started as in a browser)
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => { window.__calls.push([cmd, args]); return cmd === 'plugin:dialog|open' ? 'D:\\másik.mprezi' : null; }, transformCallback: () => 0 };
+  });
+  await p.evaluate(() => { document.querySelector('#home').hidden = true; });       // past the home screen
+  const title0 = await p.evaluate(() => window.mprezi.doc.title);
+  await p.click('#bFile'); await p.click('#fNew');
+  await p.waitForFunction(() => window.__calls.some(c => c[0] === 'open_new_window'));
+  await p.click('#bFile'); await p.hover('#fOpen');
+  await p.waitForFunction(() => !document.querySelector('#popOpenSub').hidden);
+  const recent = await p.evaluate(() => [...document.querySelectorAll('#popOpenSub [data-open-path]')].map(b => b.querySelector('.clbl').textContent));
+  assert.deepEqual(recent, ['első bemutató']);
+  await p.click('#popOpenSub [data-open-path]');
+  await p.click('#bFile'); await p.hover('#fOpen'); await p.click('#popOpenSub [data-open="browse"]');
+  await p.waitForFunction(() => window.__calls.filter(c => c[0] === 'open_new_window').length === 3);
+  const wins = await p.evaluate(() => window.__calls.filter(c => c[0] === 'open_new_window').map(c => c[1].query));
+  assert.deepEqual(wins, ['?action=new', '?open=' + encodeURIComponent('C:\\Órák\\első bemutató.mprezi'), '?open=' + encodeURIComponent('D:\\másik.mprezi')]);
+  assert.equal(await p.evaluate(() => window.mprezi.doc.title), title0, 'this window keeps its presentation');
+  await p.close(); assert.deepEqual(errs, []);
+});
+
+test('a window opened with ?action=new: an empty presentation of its own, no home screen, the address cleared', async () => {
+  const before = await page.evaluate(() => window.mprezi.doc.title);
+  const { p, errs } = await otherWindow('?action=new');
+  const r = await p.evaluate(() => ({ home: !document.querySelector('#home').hidden, slides: window.mprezi.slideCount, title: window.mprezi.doc.title, search: location.search }));
+  assert.equal(r.home, false); assert.equal(r.slides, 1); assert.notEqual(r.title, 'Másodfokú egyenletek', 'not the sample presentation');
+  assert.equal(r.search, '', 'a reload (font change) does not start another new presentation');
+  await p.reload({ waitUntil: 'load' }); await p.waitForFunction(() => !!window.mprezi); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => location.search), '');
+  await p.close(); assert.deepEqual(errs, []);
+  assert.equal(await page.evaluate(() => window.mprezi.doc.title), before, 'the first window kept its own presentation');
+  noErrors('new window');
+});
+
+test('a presentation without slides (e.g. a template file) opens with one empty slide instead of failing', async () => {
+  const bytes = readFileSync(path.join(presetDir, 'elearning.mprezi'));
+  assert.equal(JSON.parse(await (await JSZip.loadAsync(bytes)).file('manifest.json').async('string')).slides.length, 0, 'the file really has no slide');
+  await openNoWait(bytes, 'diak nelkul.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'diak nelkul'), 'it opened');
+  await page.waitForTimeout(400);
+  const r = await page.evaluate(() => ({ slides: window.mprezi.slideCount, layout: window.mprezi.doc.slides[0]?.template, known: !!window.mprezi.doc.templates[window.mprezi.doc.slides[0]?.template], toast: document.querySelector('#toast').textContent, thumbs: document.querySelectorAll('#slides .thumb, #slides [data-slide]').length }));
+  assert.equal(r.slides, 1); assert.ok(r.known, `the slide uses a layout of the file (${r.layout})`);
+  assert.doesNotMatch(r.toast, /nem nyitható meg/);
+  noErrors('a presentation without slides');
 });

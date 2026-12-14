@@ -211,7 +211,10 @@ let popByKey = false;
 /* a popup that grows while open (e.g. the transition options) stays inside the window */
 const popRO = new ResizeObserver(es => { for (const en of es) { const p = en.target; if (p.hidden) continue; const r = p.getBoundingClientRect(); if (r.bottom > innerHeight - 8) p.style.top = Math.max(8, innerHeight - r.height - 8) + 'px'; if (r.right > innerWidth - 8) p.style.left = Math.max(8, innerWidth - r.width - 8) + 'px'; } });
 for (const p of $$('.pop')) popRO.observe(p);
-function closePops() { if (openPop) { const p_ = openPop; openPop.hidden = true; openAnchor?.setAttribute?.('aria-expanded', 'false'); openPop = null; openAnchor = null; tblCtx = null; p_.onclose?.(); } }
+function closePops() {
+  const sub = $('#popOpenSub'); if (sub) sub.hidden = true;            // the File menu's open submenu (as in Matekos Doksi)
+  const fo = $('#fOpen'); if (fo) { fo.classList.remove('sub-on'); fo.setAttribute('aria-expanded', 'false'); }
+  if (openPop) { const p_ = openPop; openPop.hidden = true; openAnchor?.setAttribute?.('aria-expanded', 'false'); openPop = null; openAnchor = null; tblCtx = null; p_.onclose?.(); } }
 /* keyboard in popups and menus (as in Matekos Doksi): Esc closes (the focus goes back to where it was), the arrow keys /
    Home / End move between the buttons, Enter or Space presses the focused one (the browser's own behaviour of buttons) */
 const popItems = p => [...p.querySelectorAll('button, [tabindex="0"]')].filter(b => !b.disabled && !b.hidden && b.offsetParent);
@@ -235,7 +238,10 @@ addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') i = (i + 1) % items.length; else i = i <= 0 ? items.length - 1 : i - 1;
   items[i].focus();
 }, true);
-document.addEventListener('pointerdown', e => { if (openPop && !openPop.contains(e.target) && !(openAnchor && openAnchor.contains(e.target))) closePops(); }, true);
+document.addEventListener('pointerdown', e => {
+  const sub = $('#popOpenSub');
+  if (openPop && !openPop.contains(e.target) && !(sub && !sub.hidden && sub.contains(e.target)) && !(openAnchor && openAnchor.contains(e.target))) closePops();
+}, true);
 for (const p of $$('.pop')) p.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
 /** The colour currently in effect for a picker (marked in red in the palette). */
 function currentColorFor(id) {

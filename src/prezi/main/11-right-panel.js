@@ -64,13 +64,15 @@ function renderProps() {
   h += `<div class="phead2"><b>${title}</b><button class="tb" id="propsX" title="Jobb oldali panel bezárása">${svgIcon('panel')}</button></div>`;
   if (mode === 'template' && !selIds.length) {
     const curTpl = tplLabel();
-    h += `<section class="presetbox"><div class="pbhead"><b>Sablonok</b></div>
+    // the red box of ready-made templates folds up like the sections below it (as in Matekos Doksi)
+    h += `<section class="psec presetbox${secState.presets ? ' closed' : ''}" data-sec="presets">
+      <button class="psec-h" data-sec-toggle="presets" aria-expanded="${!secState.presets}">${svgIcon('chev')}<span>Sablonok</span></button><div class="psec-b">
       <div class="pbgrid">${PRESET_ORDER.map(k => { const P = PRESETS[k], sw = P.swatch || ['#ffffff', '#d8d8d8'];
         if (P.locked) return `<button class="pbcard locked" disabled title="${esc(P.note)}"><i style="--a:${sw[0]};--b:${sw[1]}"></i><span>${svgIcon('lock')}${P.label}</span><small>Hamarosan</small></button>`;
         return `<button class="pbcard${curTpl === P.label && !doc.customTpl?.on ? ' on' : ''}" data-preset="${k}" title="${esc(P.note)}"><i style="--a:${sw[0]};--b:${sw[1]}"></i><span>${P.label}</span></button>`; }).join('')}
         ${doc.customTpl ? `<button class="pbcard custom${doc.customTpl.on ? ' on' : ''}" data-preset="custom" title="Sablonfájlból: ${esc(doc.customTpl.name)}"><i style="--a:#ffffff;--b:#2e4a9e"></i><span>${esc(doc.customTpl.name)}</span><small>sablonfájlból</small></button>` : ''}</div>
       <div class="pbfile">${doc.customTpl?.on ? `<button class="btn primary" id="tplUpdate" title="A sablonfájl felülírása a mostani beállításokkal (különben a változások csak ebbe a bemutatóba kerülnek)">Sablonfájl frissítése</button>` : ''}<button class="btn" id="tplToFile" title="A mester, az elrendezések, a szövegstílusok és az alap betűtípus egy Matekos Prezi Sablon fájlba">Sablon mentése fájlba…</button><button class="btn" id="tplFromFile" title="Egy Matekos Prezi Sablon fájl használata ebben a bemutatóban">Sablonfájl importálása…</button></div>
-      <div class="pbnote">Válassz kész sablont, és szabd tovább lent és a dián – a módosítások ebbe a fájlba mentődnek. Új bemutató mindig a Sima sablonnal indul. Az Elmélet sablon hamarosan érkezik.</div></section>`;
+      <div class="pbnote">Válassz kész sablont, és szabd tovább lent és a dián – a módosítások ebbe a fájlba mentődnek. Új bemutató mindig a Sima sablonnal indul. Az Elmélet sablon hamarosan érkezik.</div></div></section>`;
     const isM = tcur === 'master', L = tgt();
     h += `<section><div class="fgrid">
       ${isM ? '' : fld('Név', `<input type="text" id="pName" value="${esc(L.name)}">`, true)}

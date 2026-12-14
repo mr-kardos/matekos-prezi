@@ -406,10 +406,11 @@ body.noprops-on .ctxbar{ right:58px; }
 #popTrans .prow{ display:flex; align-items:center; gap:6px; margin:8px 4px 2px; font-size:12.5px; color:var(--ink-2); }
 #popTrans input{ width:64px; height:28px; border:1px solid var(--line); border-radius:6px; background:var(--chrome-2); color:var(--ink); padding:0 6px; }
 /* template editor: presets */
-.presetbox{ margin:10px 12px 4px; border:2px solid var(--accent); border-radius:12px; background:var(--accent-soft); padding:12px !important; }
-#props .presetbox{ border-bottom:2px solid var(--accent); }
-.pbhead{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:10px; }
-.pbhead b{ color:var(--accent); font-size:14px; } .pbhead span{ font-size:12px; color:var(--ink-2); }
+/* ready-made templates: red box at the top of the template panel, folds up like the other sections (as in Matekos Doksi) */
+#props .psec.presetbox{ margin:10px 12px 6px; border:2px solid var(--accent); border-radius:12px; background:var(--accent-soft); padding:0; overflow:hidden; }
+#props .psec.presetbox .psec-h{ padding:10px 12px; color:var(--accent); font-size:14px; }
+#props .psec.presetbox .psec-h:hover{ background:rgba(218,41,28,.10); }
+#props .psec.presetbox .psec-b{ padding:0 12px 12px; }
 .pbgrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .pbcard{ display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:8px; border:1px solid var(--line); border-radius:9px; background:var(--chrome-2); color:var(--ink); cursor:pointer; font:600 12.5px var(--ui); text-align:left; }
 .pbcard:hover{ border-color:var(--accent); }
@@ -776,14 +777,20 @@ span.tab .tab-sp{ display:inline-block; height:1px; }
 .ctxmenu .pitem .cico{ display:inline-flex; width:18px; flex:none; color:var(--ink-2); }
 .ctxmenu .pitem .cico svg{ width:16px; height:16px; }
 .ctxmenu .pitem .clbl{ flex:1; }
-/* file menu: icons in front, like the right-click menu */
-#popFile .mitem{ display:flex; justify-content:flex-start; align-items:center; gap:10px; }
-#popFile .mitem .cico{ display:inline-flex; width:18px; flex:none; color:var(--ink-2); }
-#popFile .mitem .cico svg{ width:16px; height:16px; }
+/* file, open and export menus: icons in front, like the right-click menu (as in Matekos Doksi) */
+#popFile .mitem .cico, #popExport .mitem .cico, #popOpenSub .mitem .cico{ display:inline-flex; width:18px; flex:none; color:var(--ink-2); }
+#popFile .mitem .cico svg, #popExport .mitem .cico svg, #popOpenSub .mitem .cico svg{ width:16px; height:16px; }
+#popFile .mitem, #popExport .mitem, #popOpenSub .mitem{ display:flex; justify-content:flex-start; align-items:center; gap:10px; }
+#popFile .mitem .clbl, #popExport .mitem .clbl, #popOpenSub .mitem .clbl{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#popFile .mitem .subarr{ display:inline-flex; flex:none; color:var(--ink-2); margin-left:2px; }
+#popFile .mitem .subarr svg{ width:14px; height:14px; }
+#popFile .mitem.sub-on{ background:var(--hover); }
+#popOpenSub{ min-width:260px; max-width:360px; z-index:76; }
 
 /* home screen: recoverable unsaved presentations and recently used files */
 .home{ overflow:auto; }
-.home-list{ margin:22px auto 0; max-width:456px; text-align:left; }
+.home-card{ max-width:720px; }
+.home-list{ margin:22px auto 0; max-width:692px; text-align:left; }
 .home-list h2{ margin:0 0 6px; font-size:12.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-2); }
 .home-list .hrow{ display:flex; align-items:center; gap:4px; }
 .home-list .hitem{ flex:1; min-width:0; display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:7px 10px; border:0; border-radius:8px; background:none; color:var(--ink); font-size:14.5px; cursor:pointer; text-align:left; }

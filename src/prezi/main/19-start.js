@@ -2,7 +2,11 @@
 (async function init() {
   if (lsGet(LS.panel) === '0') { mainEl.classList.add('noprops'); document.body.classList.add('noprops-on'); }
   addEventListener('mathjax-failed', () => alertBox('A képletek megjelenítője nem indult el, ezért a képletek most TeX-kódként látszanak (a bemutató tartalma nem sérült). Zárd be és indítsd újra a programot; ha így marad, telepítsd újra.'));
-  let saved = await loadAutosave();
+  // a window opened from the File menu (as in Matekos Doksi): ?action=new – a new presentation, ?open=<path> – a file.
+  // The address is cleared at once, so a reload of this window (a font change) continues its own state instead.
+  const startParams = new URLSearchParams(location.search), startNew = startParams.get('action') === 'new', startOpen = startParams.get('open');
+  if (startParams.has('action') || startParams.has('open')) { try { window.history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ } }
+  let saved = await loadAutosave(startNew || !!startOpen);
   // the last session ended with "quit without saving": the presentation is opened again from its file
   if (saved && saved.reopen && !saved.doc) {
     try { const r = await openPathFile(saved.reopen), u = await unpackMprezi(r.data); saved = {doc: u.doc, media: u.media, path: r.path, title: r.name.replace(/\.mprezi$/i, ''), dirty: false}; }
@@ -14,7 +18,8 @@
   loadTextFamily('bonum');                         // the logo
   const fontLoad = applyTextFont(fontKey);
   registerAllFamilies();
-  if (saved?.doc) { try { doc = migrate(saved.doc); media = saved.media || {}; doc.title = saved.title || doc.title; } catch (e) { demoDoc(); } }
+  if (saved?.doc) { try { doc = ensureSlide(migrate(saved.doc)); media = saved.media || {}; doc.title = saved.title || doc.title; } catch (e) { demoDoc(); } }
+  else if (startNew || startOpen) { blankDoc(); doc.slides.push(newSlide('cimdia')); }     // (no sample shown before the file)
   else demoDoc();
   doc.font = fontKey;
   resetHistory();
@@ -27,7 +32,8 @@
   if (saved?.handle) setCurrentHandle(saved.handle);
   if (saved?.dirty) { dirty = true; setStatus(); }
   fitStage(); renderAll();
-  if (sessionStorage.getItem('mp.skipHome')) sessionOpen = true; else showHome(true);
+  if (sessionStorage.getItem('mp.skipHome') || startNew) sessionOpen = true;
+  else if (!startOpen || !isTauri()) showHome(true);
   sessionStorage.removeItem('mp.skipHome');
   fontLoad.then(() => { measureTexts(); drawSelection(); drawBadges(); thumbCache.clear(); renderThumbs(); });   // list gaps and tabs were laid out with the fallback font
   mathReady.then(() => setTimeout(() => { measureTexts(); drawSelection(); drawBadges(); }, 100));
@@ -58,14 +64,18 @@
     // a Matekos Prezi Sablon (.mpsab) opened from the system: a new presentation with that template
     const openSys = async path => {
       if (/\.mpsab$/i.test(path)) {
-        try { const {readFile} = await import('@tauri-apps/plugin-fs'); const buf = (await readFile(path)).buffer; if (!await newPresentation()) return; await templateFromFile({buf, name: path.split(/[\\/]/).pop(), path}); }
-        catch (e) { toast('A sablon nem nyitható meg: ' + errText(e)); }
-        return;
+        try { const {readFile} = await import('@tauri-apps/plugin-fs'); const buf = (await readFile(path)).buffer; if (!await newPresentation()) return false; await templateFromFile({buf, name: path.split(/[\\/]/).pop(), path}); return true; }
+        catch (e) { toast('A sablon nem nyitható meg: ' + errText(e)); return false; }
       }
-      if (!await okToReplace('A nem mentett módosítások elvesznek. Megnyitod a másik bemutatót?', 'Megnyitás')) return;
-      openResult(await openPathFile(path));
+      if (!await okToReplace('A nem mentett módosítások elvesznek. Megnyitod a másik bemutatót?', 'Megnyitás')) return false;
+      try { return await openResult(await openPathFile(path)); }
+      catch (e) { toast('A fájl nem nyitható meg: ' + errText(e)); return false; }
     };
-    try { const p = await watchOpenedFiles(openSys); if (p) await openSys(p); }
+    // the file this window was opened for; when it cannot be opened, the home screen comes instead
+    if (startOpen && !await openSys(startOpen)) showHome(true);
+    let openQueue = Promise.resolve();                 // files arriving one after the other open one after the other
+    const enqueue = p => (openQueue = openQueue.then(() => openSys(p)).catch(() => {}));
+    try { const p = await watchOpenedFiles(enqueue); if (p) await enqueue(p); }
     catch (e) { /* not available */ }
   }
 })();
