@@ -86,6 +86,11 @@ function drawFind() {
 $('#findNext').onclick = findNext; $('#findRepl').onclick = replaceOne; $('#findAll').onclick = replaceAll;
 $('#findIn').addEventListener('input', () => { findPos = -1; const n = findAll().length; $('#findInfo').textContent = $('#findIn').value ? `${n} találat` : ''; drawFind(); });
 $('#findCase').addEventListener('change', () => $('#findIn').dispatchEvent(new Event('input')));
+/** Keresés és csere – in the "További funkciók" menu (Ctrl/⌘+F): the popup stands below that menu's button. */
+function openFind() {
+  const p = $('#popFind'); if (!p.hidden) { $('#findIn').focus(); $('#findIn').select(); return; }
+  showPop('popFind', ribbon.querySelector('[data-pop=popMore]')); $('#findIn').focus(); $('#findIn').select();
+}
 $('#popFind').onclose = () => { findPos = -1; drawFind(); };
 $('#findIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findNext(); } });
 $('#replIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); replaceOne(); } });

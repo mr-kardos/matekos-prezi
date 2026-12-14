@@ -104,7 +104,7 @@ const COMMANDS = {
   },
   delete: () => { if (editing) { const id = editing; exitEdit(); if (!objById(id)) return; } deleteSelected(); },
   spell: () => { spellOn = !spellOn; lsSet('matekosprezi.spell', spellOn ? '1' : '0'); drawSpellSoon(); updateRibbon(); },
-  marks: () => { showMarks = !showMarks; lsSet('matekosprezi.marks', showMarks ? '1' : '0'); drawMarksSoon(); eyeThumbsSoon(); updateRibbon(); }
+  marks: () => { showMarks = !showMarks; lsSet('matekosprezi.marks', showMarks ? '1' : '0'); fitStage(); drawMarksSoon(); eyeThumbsSoon(); updateRibbon(); }
 };
 const ribbon = $('#ribbon');
 ribbon.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
@@ -598,7 +598,7 @@ $('#popAlign').addEventListener('click', e => {
 $('#popMore').addEventListener('mousedown', e => e.preventDefault());
 $('#popMore').addEventListener('click', e => {
   const b = e.target.closest('[data-more]'); if (!b) return; closePops();
-  if (b.dataset.more === 'split') splitAllSteps(); else if (b.dataset.more === 'merge') mergeAllSteps();
+  if (b.dataset.more === 'find') openFind(); else if (b.dataset.more === 'split') splitAllSteps(); else if (b.dataset.more === 'merge') mergeAllSteps();
 });
 /* Steps: every click step on its own slide ⇄ the steps of a slide as its animations (src/prezi/steps.js). The
    slideshow looks the same either way. Always asked first; one undo step. */

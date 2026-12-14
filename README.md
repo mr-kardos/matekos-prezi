@@ -1,4 +1,4 @@
-# Matekos Prezi 1.7.0
+# Matekos Prezi 1.7.1
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -236,6 +236,18 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
     spacing become space after), so their slides keep their look; files with the new spacing need 1.7.0;
   * Lektor mód as in Doksi: its marks, labels and colours (grown with the text), its menu (text formatting, paragraph
     formatting, formulas highlighted), the edited paragraph redrawn at once while typing; the slide's own reports stay.
+* 1.7.1:
+  * Lektor mód: text boxes over each other are no longer reported; the labels grow with the text only up to the size
+    of 20 pt text (the space and ¶ signs keep growing); the paragraph labels (indents, spacing) only on the selected or
+    edited box, beside it, also past the slide's edge – fitting to the window leaves room for them, the same on every
+    slide; a slide that is an unchanged copy of the one before it is reported (on the slide and its thumbnail);
+  * a click after the end of a line with a formula puts the cursor at the end (it went right after the formula);
+  * Ctrl+H / Ctrl+L work in an opened text box (superscript / subscript were switched on and straight off);
+  * search (Ctrl/⌘+F) moved into the "További funkciók" menu; the ribbon's labels stand level with their icons; the
+    template editor's "Speciális mezők" (was "Helykitöltő, mező") stands before "Szöveg";
+  * template editor: the + button has no text, the options under the selected layout are as wide as its picture, the
+    close button follows the left panel's width; the left panel has 15 % less room beside the slide pictures;
+  * right-click in a table: "Táblázat törlése".
 
 ## Export
 

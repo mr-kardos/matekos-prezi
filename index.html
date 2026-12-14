@@ -59,6 +59,7 @@
       <button class="tb" data-cmd="indent" data-k="text" data-icon="indent" title="Behúzás növelése (listában Tab)"></button>
     </div>
     <div class="grp">
+      <button class="tb tplonly" data-pop="popPh" data-icon="placeholder" title="Speciális mezők: helykitöltő (cím, alcím, szöveg) vagy automatikus mező (diaszám, dátum) hozzáadása az elrendezéshez"><span class="lbl">Speciális mezők</span></button>
       <button class="tb" data-cmd="text" data-icon="textbox" title="Szöveg (T)"><span class="lbl">Szöveg</span></button>
       <button class="tb" data-cmd="math" data-icon="sigma" title="Képlet (Ctrl/⌘+M) – vagy írd $…$ közé a szövegben"><span class="lbl">Képlet</span></button>
       <button class="tb" data-pop="popTable" data-icon="table" title="Táblázat beszúrása (önálló objektumként)"></button>
@@ -73,11 +74,9 @@
       <button class="tb" data-cmd="line" data-icon="line" title="Vonal (L)"></button>
     </div>
     <div class="grp">
-      <button class="tb" data-pop="popFind" data-icon="search" title="Keresés és csere (Ctrl/⌘+F)"></button>
       <button class="tb" data-cmd="spell" data-icon="spell" title="Helyesírás-ellenőrzés (magyar) be / ki"></button>
-      <button class="tb" data-cmd="marks" data-icon="eye" title="Lektor mód: rejtett formázás, behúzások (függő behúzás is), térközök, a stílustól való eltérések, a diáról lelógó szöveg és a diaváltáskor ugró objektumok jelölése"></button>
+      <button class="tb" data-cmd="marks" data-icon="eye" title="Lektor mód: rejtett formázás, behúzások (függő behúzás is), térközök, a stílustól való eltérések, a diáról lelógó szöveg, a diaváltáskor ugró objektumok és a változtatás nélkül megkettőzött diák jelölése"></button>
       <button class="tb mini" data-pop="popMarks" data-icon="chev" title="Lektor mód: mit mutasson"></button>
-      <button class="tb tplonly" data-pop="popPh" data-icon="placeholder" title="Helykitöltő hozzáadása az elrendezéshez"><span class="lbl">Helykitöltő, mező</span></button>
     </div>
     <div class="grp">
       <button class="tb" data-cmd="delete" data-k="any" data-icon="trash" title="Törlés (Delete)"></button>
@@ -331,6 +330,8 @@
   <button class="pitem mitem" data-align="justify"><span class="cico" data-icon="alignJ"></span><span class="clbl">Sorkizárt</span></button>
 </div>
 <div class="pop menu" id="popMore" hidden>
+  <button class="pitem mitem" data-more="find"><span class="cico" data-icon="search"></span><span class="clbl">Keresés és csere</span><span class="phint">Ctrl/⌘+F</span></button>
+  <div class="psep"></div>
   <button class="pitem mitem" data-more="split"><span class="cico" data-icon="stepsSplit"></span><span class="clbl">Minden lépés külön diára</span></button>
   <button class="pitem mitem" data-more="merge"><span class="cico" data-icon="stepsMerge"></span><span class="clbl">A lépések egy diára, animációval</span></button>
 </div>

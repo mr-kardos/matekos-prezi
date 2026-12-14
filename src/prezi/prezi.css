@@ -735,23 +735,24 @@ span.tab .tab-sp{ display:inline-block; height:1px; }
 .ctxmenu .pitem[disabled]{ opacity:.4; pointer-events:none; }
 .ctxmenu .ctitle{ font:600 11px var(--ui); color:var(--ink-2); padding:6px 8px 2px; text-transform:uppercase; letter-spacing:.04em; }
 /* Lektor mód – the marks and labels of Matekos Doksi (doksi.css there), grown with the text they belong to: --k on every
-   block's layer (src/marks.js, opts.fit) = the text's size / 16 px, the normal text of a Doksi page */
+   block's layer (src/marks.js, opts.fit) = the text's size / 16 px, the normal text of a Doksi page; the labels use --kl,
+   which stops at the size of 20 pt text */
 #marksLayer{ position:absolute; left:0; top:0; width:100%; height:100%; z-index:60; pointer-events:none; contain:layout style; color:#00b140; font:700 12px/1 var(--ui); text-shadow:0 0 2px #fff, 0 0 2px #fff; }
 #marksLayer span{ position:absolute; pointer-events:none; white-space:nowrap; }
 #marksLayer .mk-box,#marksLayer .mk-b,#marksLayer .mk-tbl{ position:absolute; left:0; top:0; width:0; height:0; contain:layout style; }
 #marksLayer .mk-sp,#marksLayer .mk-nb{ transform:translate(-50%,-50%); font-size:calc(20px * var(--k, 1)); }
 #marksLayer .mk-par,#marksLayer .mk-br{ transform:translateY(-50%); font-size:calc(17px * var(--k, 1)); }
-#marksLayer .mk-tab{ transform:translateY(-50%); text-align:center; font-size:calc(16px * var(--k, 1)); border-bottom:calc(1.5px * var(--k, 1)) solid #00b140; line-height:0; height:0; }
-#marksLayer .mk-tab s{ text-decoration:none; font:700 calc(9px * var(--k, 1))/1 var(--ui); position:absolute; left:calc(2px * var(--k, 1)); top:calc(-11px * var(--k, 1)); }
-#marksLayer .mk-tab b{ position:absolute; left:100%; top:calc(-15px * var(--k, 1)); transform:translateX(-50%); font:700 calc(10px * var(--k, 1))/1 var(--ui); background:#fff; color:#00b140; padding:calc(1px * var(--k, 1)) calc(3px * var(--k, 1)); border-radius:calc(3px * var(--k, 1)); border:calc(1px * var(--k, 1)) solid #00b140; text-shadow:none; }
+#marksLayer .mk-tab{ transform:translateY(-50%); text-align:center; font-size:calc(16px * var(--kl, 1)); border-bottom:calc(1.5px * var(--kl, 1)) solid #00b140; line-height:0; height:0; }
+#marksLayer .mk-tab s{ text-decoration:none; font:700 calc(9px * var(--kl, 1))/1 var(--ui); position:absolute; left:calc(2px * var(--kl, 1)); top:calc(-11px * var(--kl, 1)); }
+#marksLayer .mk-tab b{ position:absolute; left:100%; top:calc(-15px * var(--kl, 1)); transform:translateX(-50%); font:700 calc(10px * var(--kl, 1))/1 var(--ui); background:#fff; color:#00b140; padding:calc(1px * var(--kl, 1)) calc(3px * var(--kl, 1)); border-radius:calc(3px * var(--kl, 1)); border:calc(1px * var(--kl, 1)) solid #00b140; text-shadow:none; }
 #marksLayer .mk-tab.mk-sel b{ background:#00b140; color:#fff; }
 #marksLayer .mk-tab.diff{ border-bottom-color:#F59E0B; color:#F59E0B; }
 #marksLayer .mk-tab.diff b{ border-color:#F59E0B; color:#F59E0B; }
 #marksLayer .mk-tab.diff.mk-sel b{ background:#F59E0B; color:#fff; }
 #marksLayer .mk-math{ background:rgba(255,170,0,.28); outline:1px solid rgba(230,120,0,.75); border-radius:2px; mix-blend-mode:multiply; }
-#marksLayer .mk-ind{ height:0; border-top:calc(1.8px * var(--k, 1)) dashed #00b140; transform:translateY(-50%); opacity:.9; }
-#marksLayer .mk-ind::after{ content:''; position:absolute; right:-1px; top:calc(-4px * var(--k, 1)); height:calc(7px * var(--k, 1)); border-right:calc(2px * var(--k, 1)) solid #00b140; }
-#marksLayer .mk-ind i{ position:absolute; left:50%; top:calc(-14px * var(--k, 1)); transform:translateX(-50%); font:700 calc(10px * var(--k, 1))/1 var(--ui); font-style:normal; background:#fff; color:#00b140; padding:calc(1px * var(--k, 1)) calc(3px * var(--k, 1)); border:calc(1px * var(--k, 1)) solid #00b140; border-radius:calc(3px * var(--k, 1)); text-shadow:none; }
+#marksLayer .mk-ind{ height:0; border-top:calc(1.8px * var(--kl, 1)) dashed #00b140; transform:translateY(-50%); opacity:.9; }
+#marksLayer .mk-ind::after{ content:''; position:absolute; right:-1px; top:calc(-4px * var(--kl, 1)); height:calc(7px * var(--kl, 1)); border-right:calc(2px * var(--kl, 1)) solid #00b140; }
+#marksLayer .mk-ind i{ position:absolute; left:50%; top:calc(-14px * var(--kl, 1)); transform:translateX(-50%); font:700 calc(10px * var(--kl, 1))/1 var(--ui); font-style:normal; background:#fff; color:#00b140; padding:calc(1px * var(--kl, 1)) calc(3px * var(--kl, 1)); border:calc(1px * var(--kl, 1)) solid #00b140; border-radius:calc(3px * var(--kl, 1)); text-shadow:none; }
 #marksLayer .mk-ind.mk-sel i{ background:#00b140; color:#fff; }
 #marksLayer .mk-ind.diff{ border-top-color:#F59E0B; }
 #marksLayer .mk-ind.diff::after{ border-right-color:#F59E0B; }
@@ -759,26 +760,23 @@ span.tab .tab-sp{ display:inline-block; height:1px; }
 #marksLayer .mk-ind.diff.mk-sel i{ background:#F59E0B; color:#fff; }
 #marksLayer .mk-ind.noline{ border-top:none; }
 #marksLayer .mk-ind.noline::after{ display:none; }
-#marksLayer .mk-ind.lft i{ left:auto; right:calc(100% + calc(4px * var(--k, 1))); top:calc(-6px * var(--k, 1)); transform:none; }
-#marksLayer .mk-ind.rgt i{ left:calc(100% + calc(4px * var(--k, 1))); right:auto; top:calc(-6px * var(--k, 1)); transform:none; }
+#marksLayer .mk-ind.lft i{ left:auto; right:calc(100% + calc(4px * var(--kl, 1))); top:calc(-6px * var(--kl, 1)); transform:none; }
+#marksLayer .mk-ind.rgt i{ left:calc(100% + calc(4px * var(--kl, 1))); right:auto; top:calc(-6px * var(--kl, 1)); transform:none; }
 #marksLayer .mk-ind.rgt::after{ right:auto; left:-1px; }
-/* Prezi: a label that would stand outside the slide goes below its line, inside the slide (keepLabelsIn) */
-#marksLayer .mk-ind.in-l i{ left:0; right:auto; top:calc(9px * var(--k, 1)); transform:none; }
-#marksLayer .mk-ind.in-r i{ left:auto; right:0; top:calc(9px * var(--k, 1)); transform:none; }
-#marksLayer .mk-ind.lft.low i, #marksLayer .mk-ind.rgt.low i{ top:calc(9px * var(--k, 1)); }
-#marksLayer .mk-devs{ display:flex; gap:calc(4px * var(--k, 1)); white-space:nowrap; text-shadow:none; transform:translateY(-50%); }
+#marksLayer .mk-ind.lft.low i, #marksLayer .mk-ind.rgt.low i{ top:calc(9px * var(--kl, 1)); }
+#marksLayer .mk-devs{ display:flex; gap:calc(4px * var(--kl, 1)); white-space:nowrap; text-shadow:none; transform:translateY(-50%); }
 #marksLayer .mk-devs.incell{ transform:translate(-100%,-50%); opacity:.92; }
-#marksLayer .mk-dev, #marksLayer .mk-same{ position:static; font:700 calc(10px * var(--k, 1))/1 var(--ui); background:#fff; padding:calc(1px * var(--k, 1)) calc(4px * var(--k, 1)); border-radius:calc(3px * var(--k, 1)); text-shadow:none; }
-#marksLayer .mk-dev{ color:#F59E0B; border:calc(1px * var(--k, 1)) solid #F59E0B; }
-#marksLayer .mk-same{ color:#00b140; border:calc(1px * var(--k, 1)) solid #00b140; }
+#marksLayer .mk-dev, #marksLayer .mk-same{ position:static; font:700 calc(10px * var(--kl, 1))/1 var(--ui); background:#fff; padding:calc(1px * var(--kl, 1)) calc(4px * var(--kl, 1)); border-radius:calc(3px * var(--kl, 1)); text-shadow:none; }
+#marksLayer .mk-dev{ color:#F59E0B; border:calc(1px * var(--kl, 1)) solid #F59E0B; }
+#marksLayer .mk-same{ color:#00b140; border:calc(1px * var(--kl, 1)) solid #00b140; }
 #marksLayer .mk-devs.mk-sel .mk-dev{ background:#F59E0B; color:#fff; }
 #marksLayer .mk-devs.mk-sel .mk-same{ background:#00b140; color:#fff; }
-#marksLayer .mk-run{ outline:calc(1.5px * var(--k, 1)) dashed #F59E0B; outline-offset:calc(1px * var(--k, 1)); background:rgba(245,158,11,.10); }
-#marksLayer .mk-run i{ position:absolute; left:0; top:calc(-15px * var(--k, 1)); font:700 calc(10px * var(--k, 1))/1 var(--ui); font-style:normal; background:#fff; color:#F59E0B; border:calc(1px * var(--k, 1)) solid #F59E0B; padding:calc(1px * var(--k, 1)) calc(4px * var(--k, 1)); border-radius:calc(3px * var(--k, 1)); text-shadow:none; white-space:nowrap; }
+#marksLayer .mk-run{ outline:calc(1.5px * var(--kl, 1)) dashed #F59E0B; outline-offset:calc(1px * var(--kl, 1)); background:rgba(245,158,11,.10); }
+#marksLayer .mk-run i{ position:absolute; left:0; top:calc(-15px * var(--kl, 1)); font:700 calc(10px * var(--kl, 1))/1 var(--ui); font-style:normal; background:#fff; color:#F59E0B; border:calc(1px * var(--kl, 1)) solid #F59E0B; padding:calc(1px * var(--kl, 1)) calc(4px * var(--kl, 1)); border-radius:calc(3px * var(--kl, 1)); text-shadow:none; white-space:nowrap; }
 #marksLayer .mk-run.mk-sel i{ background:#F59E0B; color:#fff; }
 #marksLayer .mk-cb{ position:absolute; pointer-events:none; }
-#marksLayer .mk-cb.h{ height:0; border-top:calc(1.4px * var(--k, 1)) dashed #00b140; }
-#marksLayer .mk-cb.v{ width:0; border-left:calc(1.4px * var(--k, 1)) dashed #00b140; }
+#marksLayer .mk-cb.h{ height:0; border-top:calc(1.4px * var(--kl, 1)) dashed #00b140; }
+#marksLayer .mk-cb.v{ width:0; border-left:calc(1.4px * var(--kl, 1)) dashed #00b140; }
 #popMarks{ width:300px; }
 #popMarks .mkopt{ align-items:flex-start; padding:5px 2px; cursor:pointer; }
 #popMarks .mkopt input{ margin-top:2px; flex:none; }
@@ -881,6 +879,8 @@ span.tab .tab-sp{ display:inline-block; height:1px; }
 #marksLayer .mk-jump.mk-fmt{ outline-color:#8e44ad; background:rgba(142,68,173,.07); }
 #marksLayer .mk-jump.mk-fmt i{ background:#8e44ad; color:#fff; }
 #marksLayer .mk-jump.mk-fmt i[data-fix]:hover{ background:#a45cc4; }
+#marksLayer .mk-dup{ outline:calc(3px * var(--inv, 1)) dashed #2563eb; outline-offset:calc(-3px * var(--inv, 1)); background:rgba(37,99,235,.05); }
+#marksLayer .mk-dup i{ position:absolute; left:0; top:calc(-25px * var(--inv, 1)); font:700 calc(13px * var(--inv, 1))/1 var(--ui); font-style:normal; background:#2563eb; color:#fff; padding:calc(4px * var(--inv, 1)) calc(8px * var(--inv, 1)); border-radius:calc(4px * var(--inv, 1)); text-shadow:none; }
 #marksLayer .mk-over{ outline:2px dashed #e5252a; outline-offset:2px; background:rgba(229,37,42,.07); }
 #marksLayer .mk-over i{ position:absolute; left:0; bottom:-22px; font:700 11px/1 var(--ui); font-style:normal; background:#e5252a; color:#fff; padding:3px 6px; border-radius:4px; text-shadow:none; }
 .thumb .frame .eyemark{ position:absolute; top:3px; left:3px; z-index:2; display:flex; align-items:center; gap:2px; padding:1px 5px 1px 4px; border-radius:9px; background:#f59e0b; color:#1a1a1a; font:700 10.5px/1.3 var(--ui); box-shadow:0 1px 3px rgba(0,0,0,.35); }
@@ -912,3 +912,17 @@ span.tab .tab-sp{ display:inline-block; height:1px; }
 .help-body td:first-child{ white-space:nowrap; width:1%; }
 .help-body kbd{ font:12px var(--ui); background:var(--chrome); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px; }
 .help-tips ul{ margin:0; padding-left:18px; } .help-tips li{ margin:0 0 6px; line-height:1.4; }
+/* ---------- 1.7.1 ---------- */
+/* template editor: the options under the selected layout / the master exactly as wide as its picture */
+.slide-actions.mtray{ margin-left:0; width:calc(var(--tk) * 1280px); }
+.slide-actions.ltray{ margin-left:18px; width:calc(var(--tk) * 1280px - 18px); }
+.slide-actions.mtray, .slide-actions.ltray{ display:flex; justify-content:space-between; }
+.slide-actions.mtray .tb, .slide-actions.ltray .tb{ flex:1 1 0; min-width:0; max-width:40px; padding:0; }
+/* "Sablonszerkesztő bezárása": as wide as the left panel, the text wraps when the panel is narrow */
+.tplbar{ align-items:stretch; }
+.tplbar .btn{ white-space:normal; height:auto; min-height:30px; padding:5px 10px; line-height:1.25; }
+/* ribbon buttons with a label (Szöveg, Képlet…): the capitals' middle on the icon's middle (the font's line box puts
+   them ~1.3 px lower) */
+.ribbon .tb .lbl{ position:relative; top:-1.3px; }
+/* left panel: 15 % less room beside the slide pictures (27 px instead of 32 px on each side; --tk in 07-left-panel.js) */
+#slides .plist{ padding-left:5px; padding-right:6px; }

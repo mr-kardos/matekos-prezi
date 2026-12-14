@@ -149,9 +149,13 @@ function renderTemplate(key, el, rmode) {
 
 const stage = $('#stage'), stageWrap = $('#stageWrap'), work = $('#work');
 let scale = 1, zoom = 'auto';
+const MARKS_ROOM_X = 190, MARKS_ROOM_Y = 24;          // slide pixels
 function fitStage() {
   const r = work.getBoundingClientRect();
-  scale = zoom === 'auto' ? Math.max(0.15, Math.min((r.width - 56) / W, (r.height - 56) / H)) : zoom / 100;
+  // Lektor mód: the labels of the indents and spacing stand beside the text boxes, also past the slide's edges – fitting to
+  // the window leaves room for them on both sides (the same for every slide, so the view does not jump between slides)
+  const mx = showMarks ? MARKS_ROOM_X : 0, my = showMarks ? MARKS_ROOM_Y : 0;
+  scale = zoom === 'auto' ? Math.max(0.15, Math.min((r.width - 56) / (W + 2 * mx), (r.height - 56) / (H + 2 * my))) : zoom / 100;
   Object.assign(stageWrap.style, {width: W * scale + 'px', height: H * scale + 'px'});
   stage.style.transform = `scale(${scale})`;
   stage.style.setProperty('--inv', 1 / scale);

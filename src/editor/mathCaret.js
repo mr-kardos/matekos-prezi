@@ -18,7 +18,18 @@ function mathNear(view, x, y) {
   const scope = block && view.dom.contains(block) ? block : null; if (!scope) return null;
   let best = null;
   for (const m of scope.querySelectorAll('.math')) { const r = m.getBoundingClientRect(); if (y >= r.top - 4 && y <= r.bottom + 4 && x >= r.right && (!best || r.right > best.r.right)) best = {el: m, r}; }
-  return best ? {el: best.el, over: false} : null;
+  if (!best) return null;
+  // only when the formula is the last thing before the point on its line: text after it (the rest of the line, the end
+  // of the paragraph) is where the click goes – it used to put the cursor right after the formula
+  const line = q => q.width > 0 && q.bottom > best.r.top + 2 && q.top < best.r.bottom - 2;
+  const tw = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT), rg = document.createRange();
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    if (!n.data.replace(/[​-‍⁠﻿]/g, '').length || n.parentElement.closest('.math')) continue;
+    rg.selectNodeContents(n);
+    for (const q of rg.getClientRects()) if (line(q) && q.right > best.r.right + 1 && q.left < x) return null;
+  }
+  for (const im of scope.querySelectorAll('img, .tab')) { const q = im.getBoundingClientRect(); if (line(q) && q.left >= best.r.right - 1 && q.left < x) return null; }
+  return {el: best.el, over: false};
 }
 export const MathCaret = Extension.create({
   name: 'mathCaret',

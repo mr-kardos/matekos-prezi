@@ -28,10 +28,12 @@ addEventListener('keydown', e => {
   if (mod && k === 'o') { e.preventDefault(); doOpen(); return; }
   if (k === 'f5') { e.preventDefault(); startShow(cur); return; }
   // superscript: Ctrl+H, also with Shift (⌘+H hides the app on a Mac: ⌘+Shift+H there); subscript: Ctrl+L
+  // (in an opened box the editor's own keys do it – done here too, it was switched on and straight off again)
   if (mod && (k === 'h' || (k === 'l' && !e.shiftKey)) && (editing || isTextLike(selObj()))) {
+    if (editing && e.target.closest?.('.ProseMirror')) return;
     e.preventDefault(); withEditor(c => (k === 'h' ? c.toggleSuperscript() : c.toggleSubscript()).run()); updateRibbon(); return;
   }
-  if (mod && k === 'f') { e.preventDefault(); showPop('popFind', ribbon.querySelector('[data-pop=popFind]')); $('#findIn').focus(); $('#findIn').select(); return; }
+  if (mod && k === 'f') { e.preventDefault(); openFind(); return; }
   if (editing) { if (mod && k === 'm') { e.preventDefault(); openMath(null, null); } return; }   // the editor handles the rest
   if (e.target.closest('input, select, textarea')) return;
   if (mod && k === 'm') { e.preventDefault(); openMath(null, null); return; }
@@ -100,7 +102,7 @@ function showShortcuts() {
     'Másolt TeX-szöveg ($…$, $$…$$, \\(…\\), \\[…\\], \\begin{align}…) beillesztéskor magától képletté alakul; a Wordből (MathType és Word-egyenlet) és weboldalakról másolt képletek is.',
     'A PowerPoint-bemutatók a Fájl menüből importálhatók: a diák, a szövegek, a képek, az animációk és a képletek (MathType és PowerPoint-egyenlet) is átkerülnek.',
     'A hibás képlet pirosan látszik; ha fölé viszed az egeret, magyarul kiírja, mi a hiba. Exportálás előtt a program szól, ha van ilyen.',
-    'A Lektor mód (szem gomb) megmutatja az egymásra vagy a diáról lelógó szöveget és a diaváltáskor „ugró” objektumokat.'
+    'A Lektor mód (szem gomb) megmutatja a diáról lelógó szöveget, a diaváltáskor „ugró” objektumokat és a változtatás nélkül megkettőzött diákat.'
   ];
   $('#helpBody').innerHTML = groups.map(([t, rows]) => `<section><h3>${esc(t)}</h3><table>${rows.map(([k2, d2]) => `<tr><td><kbd>${esc(k2)}</kbd></td><td>${esc(d2)}</td></tr>`).join('')}</table></section>`).join('')
     + `<section class="help-tips"><h3>Tippek</h3><ul>${tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`;

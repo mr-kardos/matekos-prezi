@@ -79,6 +79,12 @@ let showMarks = lsGet('matekosprezi.marks') === '1', eyeRaf = 0, eyeT = 0;
 const marksOpts = (() => { try { return {text: true, para: true, math: false, ...JSON.parse(lsGet('matekosprezi.marksOpts') || '{}')}; } catch (e) { return {text: true, para: true, math: false}; } })();
 const marksFamLabel = css => { const f = familyFromCSS(css); return f ? familyLabel(f).replace(/ \(.*\)$/, '') : css.split(',')[0].replace(/['"]/g, ''); };
 const MK_OPTS = () => ({...marksOpts, fit: true});
+/** The box (or a group holding it) is selected, or it is being edited. */
+function boxPicked(o) {
+  if (o.id === editing) return true;
+  for (let id = o.id, g; id; id = g?.id) { if (selIds.includes(id)) return true; g = groupOf(id); }
+  return false;
+}
 /** A text box is like a paragraph style of Matekos Doksi: what its paragraphs are compared with. */
 function boxStyles(o) {
   const st = {size: (+o.size || 29.33) * PT, line: +o.lineHeight || 1.25, letter: +o.letterSpacing || 0, spaceBefore: +o.spaceBefore || 0, spaceAfter: +o.spaceAfter || 0, indentRight: 0, firstLine: 0};
@@ -136,23 +142,7 @@ function marksOnTransaction(tr) {
   lastSelBlocks = sel_;
   let full = false;
   for (const b of todo) { const r = updateBlockMarks(sub, b, ed.view.dom, stage, scale, boxStyles(o), marksFamLabel, false, MK_OPTS(), sel_.has(b)); if (!r.updated || r.layoutShifted) full = true; }
-  keepLabelsIn(sub);
   if (full || tr.docChanged) drawMarksSoon(140);                  // the slide's reports (text off the slide…) a little later
-}
-/** Prezi: a page has margins for the labels, a slide does not – a label that would stand outside the slide (it would be
- *  cut off) is put inside it: an indent's label below its line, the spacing labels at the box's right edge. */
-function keepLabelsIn(root) {
-  const sr = stage.getBoundingClientRect(); if (!sr.width) return;
-  for (const i of root.querySelectorAll('.mk-ind > i')) {
-    const r = i.getBoundingClientRect(), seg = i.parentElement;
-    if (r.left < sr.left) seg.classList.add('in-l'); else if (r.right > sr.right) seg.classList.add('in-r');
-  }
-  for (const d of root.querySelectorAll('.mk-devs:not(.incell)')) {
-    const r = d.getBoundingClientRect(); if (r.right <= sr.right) continue;
-    const blk = d.closest('.mk-b'), box = d.closest('.mk-box'), el = box && stage.querySelector(`.obj[data-id="${box.dataset.id}"] .ProseMirror`);
-    if (!el) continue;
-    d.classList.add('incell'); d.style.left = ((el.getBoundingClientRect().right - sr.left) / scale - 2) + 'px'; void blk;
-  }
 }
 // in an edited table: the paragraph formats of the column the cursor is in
 function inCursorColumn(td) {
@@ -199,6 +189,25 @@ function slideIssues(i, sigs = new Map()) {
   }
   return out;
 }
+/** A slide's content without what a copy changes (ids, comments) and a text box's height (it follows the text): equal
+ *  for a slide and its unchanged duplicate. */
+function slideSig(s) {
+  const map = new Map(); let k = 0;
+  const ids = o => { map.set(o.id, 'o' + k++); (o.children || []).forEach(ids); }; s.objects.forEach(ids);
+  return JSON.stringify(s, function (key, v) {
+    if (key === 'cmt') return undefined;
+    if (key === 'h' && (this.type === 'text' || this.type === 'table')) return undefined;   // follows the text (measured when drawn)
+    if (key === 'id') return map.get(v) ?? 0;
+    if (key === 'marks' && Array.isArray(v)) { const m = v.filter(x => x?.type !== 'comment'); return m.length ? m : undefined; }
+    return typeof v === 'string' && map.has(v) ? map.get(v) : v;
+  });
+}
+/** Slide i is the same as the slide before it: duplicated and not changed yet (the number of that slide, else 0). */
+function dupOf(i, sigs = new Map()) {
+  const s = doc.slides[i], p = doc.slides[i - 1]; if (mode !== 'slides' || !s || !p || !s.objects.length) return 0;
+  const sg = x => { let v = sigs.get(x); if (v === undefined) sigs.set(x, v = slideSig(x)); return v; };
+  return sg(s) === sg(p) ? i : 0;
+}
 /** The screen rectangles of a drawn text box's text and formulas, line by line ([] when empty). */
 function inkRects(objEl_) {
   const pm = objEl_.querySelector('.ProseMirror'); if (!pm) return [];
@@ -216,22 +225,13 @@ function textOff(objEl_, slideEl) {
   if (L === Infinity) return '';
   return [L < sr.left - tol && 'bal oldalon', R > sr.right + tol && 'jobb oldalon', T < sr.top - tol && 'felül', B > sr.bottom + tol && 'alul'].filter(Boolean).join(', ');
 }
-/** Text boxes of a drawn slide whose text leaves the slide ({o, sides}), or whose text runs into the text of another
- *  box – a box grows with its text, so a long title can run over the box below it ({o, over: the other object}). */
+/** Text boxes of a drawn slide whose text leaves the slide ({o, sides}). (Boxes over each other are not reported.) */
 function overflowing(s, slideEl) {
-  const out = [], inks = [];
-  const sr = slideEl.getBoundingClientRect(), tol = sr.width ? 2 * sr.width / W : 2;
+  const out = [];
   for (const o of flatObjects(s.objects)) {
     if (!isTextLike(o) || o.hidden) continue;
     const el = slideEl.querySelector(`.obj[data-id="${o.id}"]`); if (!el) continue;
     const sides = textOff(el, slideEl); if (sides) out.push({o, sides});
-    if (o.type === 'text') inks.push({o, r: inkRects(el)});
-  }
-  const hit = (a, b) => a.left < b.right - tol && b.left < a.right - tol && a.top < b.bottom - tol && b.top < a.bottom - tol;
-  for (let i = 0; i < inks.length; i++) for (let j = i + 1; j < inks.length; j++) {
-    const A = inks[i], B = inks[j];
-    const ga = parentGroup(s.objects, A.o.id); if (ga && ga === parentGroup(s.objects, B.o.id)) continue;   // a group is placed together on purpose
-    if (A.r.some(a => B.r.some(b => hit(a, b)))) out.push({o: A.o.h >= B.o.h ? A.o : B.o, over: A.o.h >= B.o.h ? B.o : A.o});
   }
   return out;
 }
@@ -246,9 +246,10 @@ function drawEye() {
   for (const pm of stage.querySelectorAll('.obj .ProseMirror')) {
     const el = pm.closest('.obj'), o = objById(el?.dataset.id); if (!o || !pm.offsetParent) continue;
     const sub = document.createElement('div'); sub.className = 'mk-box'; sub.dataset.id = o.id; layer.appendChild(sub);
-    try { drawMarks(sub, pm, stage, scale, boxStyles(o), marksFamLabel, false, MK_OPTS(), o.id === editing ? sel_ : null); } catch (e) { console.warn('marks', e); }
+    // the paragraph labels (indents, spacing…) only on the box that is selected or being edited
+    const opts = boxPicked(o) ? MK_OPTS() : {...MK_OPTS(), para: false};
+    try { drawMarks(sub, pm, stage, scale, boxStyles(o), marksFamLabel, false, opts, o.id === editing ? sel_ : null); } catch (e) { console.warn('marks', e); }
   }
-  keepLabelsIn(layer);
   let html = '';
   const box = o => { const b = bounds(o); return `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; };
   eyeIssues = slideIssues(cur);
@@ -256,7 +257,9 @@ function drawEye() {
     const txt = j.kind === 'pos' ? `${String(j.d).replace('.', ',')} px eltérés a(z) ${j.si + 1}. diához képest – ugrani fog` : `Más a formázása, mint a(z) ${j.si + 1}. dián (${j.keys.map(x => FMT_NAMES[x] || x).join(', ')})`;
     html += `<span class="mk-jump${j.kind === 'fmt' ? ' mk-fmt' : ''}" style="${box(j.o)}"><i data-fix="${k}" title="Kattints: ${j.kind === 'pos' ? 'az objektum pontosan oda kerül, ahol a másik dián áll' : 'a formázása olyan lesz, mint a másik dián'}">${txt} · javítás</i></span>`;
   });
-  if (mode === 'slides' && doc.slides[cur]) for (const v of overflowing(doc.slides[cur], stage)) html += `<span class="mk-over" style="${box(v.o)}"><i>${v.over ? `A szöveg rálóg erre: ${esc(v.over.name || TYPE_LABEL[v.over.type] || 'szövegdoboz')} – nagyobb hely vagy kisebb betű kell` : `A szöveg lelóg a diáról (${v.sides})`}</i></span>`;
+  const dup = dupOf(cur);
+  if (dup) html += `<span class="mk-dup" style="left:0;top:0;width:${W}px;height:${H}px"><i>Ugyanaz, mint a(z) ${dup}. dia – változtatás nélkül megkettőzött dia</i></span>`;
+  if (mode === 'slides' && doc.slides[cur]) for (const v of overflowing(doc.slides[cur], stage)) html += `<span class="mk-over" style="${box(v.o)}"><i>A szöveg lelóg a diáról (${v.sides})</i></span>`;
   layer.insertAdjacentHTML('beforeend', `<div class="mk-warn">${html}</div>`);
 }
 /* the eye mode's menu: what it shows (ticking an option switches the eye mode on, so the choice is seen at once) */
@@ -264,7 +267,7 @@ $('#popMarks').onopen = () => { for (const c of $$('#popMarks [data-mk]')) c.che
 $('#popMarks').addEventListener('change', e => {
   const k = e.target.dataset.mk; if (!k) return;
   marksOpts[k] = e.target.checked; lsSet('matekosprezi.marksOpts', JSON.stringify(marksOpts));
-  if (e.target.checked && !showMarks) { showMarks = true; lsSet('matekosprezi.marks', '1'); eyeThumbsSoon(); updateRibbon(); }
+  if (e.target.checked && !showMarks) { showMarks = true; lsSet('matekosprezi.marks', '1'); eyeThumbsSoon(); updateRibbon(); fitStage(); }
   drawMarksSoon();
 });
 /** A click on a mark's "javítás": the object takes the place / the look it has on the neighbouring slide. */
@@ -290,11 +293,11 @@ function eyeThumbsSoon() { clearTimeout(eyeThumbT); eyeThumbT = setTimeout(eyeTh
 function eyeThumbs() {
   for (const m of $$('#plist .eyemark')) m.remove();
   if (!showMarks || mode !== 'slides') return;
-  const sigs = new Map();
+  const sigs = new Map(), dsigs = new Map();
   for (const t of $$('#plist .thumb[data-i]')) {
     const i = +t.dataset.i, s = doc.slides[i], sl = t.querySelector('.slide'); if (!s || !sl) continue;
-    const js = slideIssues(i, sigs), ov = overflowing(s, sl), n = js.length + ov.length; if (!n) continue;
-    const what = [js.some(j => j.kind === 'pos') && 'ugró objektum', js.some(j => j.kind === 'fmt') && 'eltérő formázás', ov.some(v => !v.over) && 'a diáról lelógó szöveg', ov.some(v => v.over) && 'egymásra lógó szöveg'].filter(Boolean).join(', ');
+    const js = slideIssues(i, sigs), ov = overflowing(s, sl), dup = dupOf(i, dsigs), n = js.length + ov.length + (dup ? 1 : 0); if (!n) continue;
+    const what = [dup && 'változtatás nélkül megkettőzött dia', js.some(j => j.kind === 'pos') && 'ugró objektum', js.some(j => j.kind === 'fmt') && 'eltérő formázás', ov.length && 'a diáról lelógó szöveg'].filter(Boolean).join(', ');
     t.querySelector('.frame').insertAdjacentHTML('beforeend', `<span class="eyemark" title="${n} jelzés: ${what}">${svgIcon('eye')}${n}</span>`);
   }
 }
@@ -390,6 +393,8 @@ function ctxItems(e, t) {
       add('Oszlop beszúrása balra', tc('addColumnBefore')); add('Oszlop beszúrása jobbra', tc('addColumnAfter'));
       add('Sor törlése', tc('deleteRow')); add('Oszlop törlése', tc('deleteColumn'));
       add('Cellák egyesítése / felosztása', tc('mergeOrSplit'));
+      // the whole table: a table object goes, a table inside a text box leaves the rest of the box
+      add('Táblázat törlése', () => { const id_ = editing; if (objById(id_)?.type === 'table') { stopEditor(); setSel([id_]); deleteSelected(); } else ed.chain().focus().deleteTable().run(); });
     }
     return items;
   }

@@ -1,7 +1,7 @@
 // Formatting marks (the eye button, "Lektor mód"): green signs drawn ABOVE the text in their own layer – they never take
 // space in the document, cannot be clicked and are never printed or exported. The same as in Matekos Doksi (src/marks.js
-// there); Prezi: the signs and labels grow with the text they belong to (opts.fit: --k = the text's size / 16 px, the
-// normal text of a Doksi page), the ¶ of a paragraph ending in a formula stands after the formula's last piece, and the
+// there); Prezi: the signs grow with the text they belong to (opts.fit: --k = the text's size / 16 px, the normal text
+// of a Doksi page), the labels only up to the size of 20 pt text (--kl), the ¶ of a paragraph ending in a formula stands after the formula's last piece, and the
 // ¶ of an empty paragraph where its text would start (left, centre or right).
 const SKIP = '.math,.lm,.pg-sp,.pg-spb,.pin-sp,.ibar,.isize,.ih,.mpending,.pagebreak,.tab,.icap,.wj,.math-caret';
 const CONTENT_SKIP = '.lm,.pg-sp,.pg-spb,.pin-sp,.icap,.wj,.imgw.pinned,.imgw.wl,.imgw.wr';
@@ -243,7 +243,10 @@ function renderBlockMarks(b, br, ctx, bSel, out) {
 
 /** Prezi (opts.fit): how much bigger than on a Doksi page (16 px text) the signs of a block are drawn – never smaller. */
 const kOf = b => Math.max(1, (parseFloat(getComputedStyle(b).fontSize) || 16) / 16).toFixed(3);
-const kStyle = (b, opts) => opts.fit ? ` style="--k:${kOf(b)}"` : '';
+/** The labels (indents, spacing, tabs, other fonts…) grow only up to 20 pt text; the space and ¶ signs keep growing. */
+export const KL_MAX = 20 * 4 / 3 / 16;
+const klOf = k => Math.min(+k, KL_MAX).toFixed(3);
+const kStyle = (b, opts) => { if (!opts.fit) return ''; const k = kOf(b); return ` style="--k:${k};--kl:${klOf(k)}"`; };
 /** opts: what to show – text (spaces, tabs, breaks, ¶, runs in another font / size), para (indents, spacing, line
  *  spacing, hidden cell borders), math (every formula on a coloured background, so text that should be a formula stands out). */
 export function drawMarks(layer, editorDom, stackEl, scale, styles = null, famLabel = f => f, blank = false, opts = { text: true, para: true, math: false }, selectedBlocks = null) {
@@ -315,7 +318,7 @@ export function updateBlockMarks(layer, b, editorDom, stackEl, scale, styles = n
   const out = [];
   renderBlockMarks(b, br, ctx, !!isSelected, out);
   entry.el.innerHTML = out.join('');
-  if (opts.fit) entry.el.style.setProperty('--k', kOf(b));
+  if (opts.fit) { const k = kOf(b); entry.el.style.setProperty('--k', k); entry.el.style.setProperty('--kl', klOf(k)); }
   entry.top = br.top;
   entry.bottom = br.bottom;
   entry.sel = !!isSelected;

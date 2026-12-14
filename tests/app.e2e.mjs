@@ -550,7 +550,7 @@ test('a presentation without slides (e.g. a template file) opens with one empty 
   noErrors('a presentation without slides');
 });
 
-test('Lektor mód as in Matekos Doksi: its options menu, signs grown with the text, labels kept on the slide', async () => {
+test('Lektor mód as in Matekos Doksi: its options menu, signs grown with the text, labels no bigger than at 20 pt', async () => {
   const doc_ = { type: 'doc', content: [
     { type: 'paragraph', content: [{ type: 'text', text: 'Első sor' }] },
     { type: 'paragraph', attrs: { spaceAfter: 12 }, content: [{ type: 'text', text: 'és ' }, { type: 'math', attrs: { tex: 'x^2', display: false } }] },
@@ -559,10 +559,13 @@ test('Lektor mód as in Matekos Doksi: its options menu, signs grown with the te
   assert.ok(await until(() => window.mprezi.doc?.title === 'lektor'));
   if (!await page.evaluate(() => document.querySelector('[data-cmd=marks]').classList.contains('on'))) await page.click('[data-cmd=marks]');
   assert.ok(await until(() => document.querySelectorAll('#marksLayer .mk-box[data-id="L"] .mk-par').length === 3), 'a ¶ for every paragraph');
+  await page.evaluate(() => window.mprezi.setSel(['L']));                 // the paragraph labels: on the selected box only
+  assert.ok(await until(() => !!document.querySelector('#marksLayer .mk-box[data-id="L"] .mk-devs')));
   const r = await page.evaluate(() => {
-    const L = document.querySelector('#marksLayer .mk-box[data-id="L"]'), sr = document.querySelector('#stage').getBoundingClientRect();
-    return { k: +L.querySelector('.mk-b').style.getPropertyValue('--k'), sp: L.querySelectorAll('.mk-sp').length, devs: [...L.querySelectorAll('.mk-devs')].map(d => d.textContent),
-      own: L.querySelectorAll('.mk-devs .mk-dev').length, inSlide: [...L.querySelectorAll('.mk-ind > i, .mk-devs')].every(e => e.getBoundingClientRect().left >= sr.left - 1 && e.getBoundingClientRect().right <= sr.right + 1),
+    const L = document.querySelector('#marksLayer .mk-box[data-id="L"]');
+    const dev = L.querySelector('.mk-dev');
+    return { k: +L.querySelector('.mk-b').style.getPropertyValue('--k'), kl: +L.querySelector('.mk-b').style.getPropertyValue('--kl'), sp: L.querySelectorAll('.mk-sp').length, devs: [...L.querySelectorAll('.mk-devs')].map(d => d.textContent),
+      own: L.querySelectorAll('.mk-devs .mk-dev').length, label: parseFloat(getComputedStyle(dev).fontSize),
       par: parseFloat(getComputedStyle(L.querySelector('.mk-par')).fontSize) };
   });
   assert.equal(r.k, 4, 'the signs of 64 px text are 4 × as big as on a Doksi page (16 px text)');
@@ -570,7 +573,8 @@ test('Lektor mód as in Matekos Doksi: its options menu, signs grown with the te
   assert.ok(r.sp >= 2, 'spaces are shown');
   assert.ok(r.devs.some(t => /utána 12 pt/.test(t)) && r.own >= 1, 'a paragraph\'s own space after: orange, as in Doksi ' + JSON.stringify(r.devs));
   assert.ok(r.devs.some(t => /utána 6 pt/.test(t)), 'the box\'s space after: green');
-  assert.ok(r.inSlide, 'labels that would stand outside the slide are put inside it');
+  assert.ok(Math.abs(r.kl - 20 * 4 / 3 / 16) < 0.01, 'the labels grow only up to 20 pt text: ' + r.kl);
+  assert.ok(Math.abs(r.label - 10 * 20 * 4 / 3 / 16) < 0.1, 'a label of 64 px text is as big as at 20 pt: ' + r.label);
   // the options menu: text formatting off, formulas highlighted
   await page.click('[data-pop="popMarks"]');
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#popMarks [data-mk]')].map(c => [c.dataset.mk, c.checked])), [['text', true], ['para', true], ['math', false]]);
@@ -624,4 +628,121 @@ test('typing as in Matekos Doksi: Ctrl/⌘+Shift+Space types a no-break space; p
   assert.match(await page.evaluate(() => window.mprezi.editor.getText()), / cm$/);
   await page.evaluate(() => window.mprezi.exitEdit());
   noErrors('typing');
+});
+
+test('Lektor mód (1.7.1): no report for boxes over each other, paragraph labels on the selected box only, room beside the slide, unchanged duplicates', async () => {
+  const two = (id, x, y) => box(id, { type: 'doc', content: [{ type: 'paragraph', attrs: { spaceAfter: 12 }, content: [{ type: 'text', text: 'Egymásra lógó szöveg ' + id }] }, para('második').content[0]] }, { x, y, w: 900 });
+  const s1 = { id: 's1', template: 'ures', anims: [], objects: [two('A', 100, 100), two('B', 110, 110)] };
+  const s2 = JSON.parse(JSON.stringify(s1).replace(/"(s1|A|B)"/g, '"$1x"'));               // a copy: other ids, nothing else changed
+  await openNoWait(await makeFile({ ...base([s1, s2]), version: 5 }), 'lektor2.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'lektor2'));
+  const scaleOff = await page.evaluate(() => document.querySelector('#stageWrap').getBoundingClientRect().width);
+  if (!await page.evaluate(() => document.querySelector('[data-cmd=marks]').classList.contains('on'))) await page.click('[data-cmd=marks]');
+  assert.ok(await until(() => document.querySelectorAll('#marksLayer .mk-box').length === 2));
+  await page.waitForTimeout(500);
+  const a = await page.evaluate(() => ({ over: document.querySelectorAll('#marksLayer .mk-over').length, devs: document.querySelectorAll('#marksLayer .mk-devs').length, ind: document.querySelectorAll('#marksLayer .mk-ind').length,
+    dup: !!document.querySelector('#marksLayer .mk-dup'), w: document.querySelector('#stageWrap').getBoundingClientRect().width, thumbs: [...document.querySelectorAll('#plist .eyemark')].map(m => m.title) }));
+  assert.equal(a.over, 0, 'text boxes over each other are not reported');
+  assert.equal(a.devs, 0, 'no paragraph labels on boxes that are not selected');
+  assert.equal(a.dup, false, 'the first slide is not a copy');
+  assert.ok(a.w < scaleOff * 0.9, `fitting the window leaves room for the labels (${a.w} < ${scaleOff})`);
+  assert.equal(a.thumbs.length, 1, 'only the copy has a mark on its thumbnail: ' + JSON.stringify(a.thumbs));
+  assert.match(a.thumbs[0], /megkettőzött/);
+  await page.evaluate(() => window.mprezi.setSel(['A']));
+  assert.ok(await until(() => !!document.querySelector('#marksLayer .mk-box[data-id="A"] .mk-devs') && !document.querySelector('#marksLayer .mk-box[data-id="B"] .mk-devs')), 'the selected box shows its paragraph labels');
+  // the labels stand beside the box, inside the visible area (not under the side panels)
+  const vis = await page.evaluate(() => { const w = document.querySelector('#work').getBoundingClientRect(); return [...document.querySelectorAll('#marksLayer .mk-devs')].every(d => { const r = d.getBoundingClientRect(); return r.left >= w.left && r.right <= w.right; }); });
+  assert.ok(vis, 'the labels are not covered by the panels');
+  // the second slide: the same zoom, and it is reported as an unchanged copy until it is changed
+  await page.evaluate(() => { window.mprezi.setSel([]); window.mprezi.gotoSlide(1); });
+  assert.ok(await until(() => !!document.querySelector('#marksLayer .mk-dup')), 'an unchanged duplicate is reported');
+  assert.equal(await page.evaluate(() => document.querySelector('#stageWrap').getBoundingClientRect().width), a.w, 'the same zoom on every slide');
+  await page.evaluate(() => { window.mprezi.doc.slides[1].objects[0].x += 40; window.mprezi.commit(); });
+  assert.ok(await until(() => !document.querySelector('#marksLayer .mk-dup')), 'a changed copy is not reported');
+  await page.click('[data-cmd=marks]');
+  await until(w => Math.abs(document.querySelector('#stageWrap').getBoundingClientRect().width - w) < 1, scaleOff);
+  assert.equal(await page.evaluate(() => document.querySelector('#stageWrap').getBoundingClientRect().width), scaleOff, 'the eye mode off: the usual fit again');
+  noErrors('Lektor 1.7.1');
+});
+
+test('a click after the end of a line with a formula puts the cursor at the end, not after the formula', async () => {
+  const d = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ha ' }, { type: 'math', attrs: { tex: 'n', display: false } }, { type: 'text', text: ' páros, a négyzete is páros.' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'vége ' }, { type: 'math', attrs: { tex: 'x^2', display: false } }] }] };
+  await openNoWait(await makeFile({ ...base([{ id: 's1', template: 'ures', anims: [], objects: [box('F', d, { w: 900 })] }]), version: 5 }), 'kurzor.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'kurzor'));
+  await page.evaluate(() => window.mprezi.enterEdit('F'));
+  assert.ok(await until(() => document.querySelectorAll('#stage .obj[data-id="F"] .math svg').length === 2));
+  const at = i => page.evaluate(i => { const p = document.querySelectorAll('#stage .obj[data-id="F"] .ProseMirror p')[i], rg = document.createRange(); rg.selectNodeContents(p);
+    const rs = [...rg.getClientRects()].filter(q => q.width > 0), l = rs.reduce((m, q) => q.right > m.right ? q : m, rs[0]); return { x: l.right + 20, y: (p.getBoundingClientRect().top + p.getBoundingClientRect().bottom) / 2 }; }, i);
+  const ends = await page.evaluate(() => { const out = []; window.mprezi.editor.state.doc.forEach((n, off) => out.push(off + n.nodeSize - 1)); return out; });
+  for (const i of [0, 1]) {
+    const q = await at(i); await page.mouse.click(q.x, q.y); await page.waitForTimeout(700);
+    assert.equal(await page.evaluate(() => window.mprezi.editor.state.selection.from), ends[i], `paragraph ${i + 1}: the cursor at its end`);
+  }
+  await page.evaluate(() => window.mprezi.exitEdit());
+  noErrors('cursor at the end');
+});
+
+test('Ctrl+H / Ctrl+L in an opened text box: superscript / subscript (were switched on and straight off)', async () => {
+  await openNoWait(await makeFile({ ...base([{ id: 's1', template: 'ures', anims: [], objects: [box('H', para('x'))] }]), version: 5 }), 'index.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'index'));
+  await page.evaluate(() => { window.mprezi.enterEdit('H'); window.mprezi.editor.commands.focus('end'); });
+  await page.keyboard.press('Control+h'); await page.keyboard.type('2');
+  await page.keyboard.press('Control+h'); await page.keyboard.press('Control+l'); await page.keyboard.type('i');
+  assert.equal(await page.evaluate(() => document.querySelector('#stage .obj[data-id="H"] .ProseMirror p').innerHTML.replace(/<span class="wj[^>]*>.*?<\/span>/g, '')), 'x<sup>2</sup><sub>i</sub>');
+  await page.evaluate(() => window.mprezi.exitEdit());
+  noErrors('Ctrl+H / Ctrl+L');
+});
+
+test('ribbon: search in the "További funkciók" menu (also Ctrl+F); labels level with their icons; "Speciális mezők" before "Szöveg"', async () => {
+  await freshDoc('szalag2');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.ribbon [data-pop="popFind"]').length), 0, 'no search button on the ribbon');
+  await page.click('[data-pop="popMore"]'); await page.click('#popMore [data-more="find"]');
+  assert.ok(await until(() => !document.querySelector('#popFind').hidden && document.activeElement?.id === 'findIn'), 'the menu item opens the search');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+f');
+  assert.ok(await until(() => !document.querySelector('#popFind').hidden), 'Ctrl+F opens it');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-cmd=text] .lbl')).top), '-1.3px');
+  await page.click('#bTpl');
+  assert.ok(await until(() => !!document.querySelector('[data-pop="popPh"]')?.offsetParent));
+  assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('[data-pop="popPh"]'); return [b.textContent, b.nextElementSibling.dataset.cmd]; }), ['Speciális mezők', 'text']);
+  await page.click('#bTpl');
+  noErrors('ribbon 1.7.1');
+});
+
+test('left panel: 27 px beside the slide pictures; template editor: the options as wide as the layout, + without text, the close button follows the panel', async () => {
+  await freshDoc('panel');
+  const g = await page.evaluate(() => { const sl = document.querySelector('#slides').getBoundingClientRect(), f = document.querySelector('#slides .thumb .frame').getBoundingClientRect(); return [Math.round(f.left - sl.left), Math.round(sl.right - f.right)]; });
+  assert.deepEqual(g, [27, 27]);
+  await page.click('#bTpl');
+  assert.ok(await until(() => !!document.querySelector('#tClose')));
+  await page.evaluate(() => document.querySelector('#tlist .thumb.layout').click());
+  assert.ok(await until(() => !!document.querySelector('.slide-actions.ltray')));
+  const t = await page.evaluate(() => { const a = document.querySelector('.slide-actions.ltray').getBoundingClientRect(), f = document.querySelector('#tlist .thumb.cur .frame').getBoundingClientRect(), bs = [...document.querySelectorAll('.slide-actions.ltray .tb')].map(b => b.getBoundingClientRect().top);
+    return { l: Math.round(a.left - f.left), r: Math.round(a.right - f.right), text: document.querySelector('#lAdd').textContent, oneRow: bs.every(y => Math.abs(y - bs[0]) < 1) }; });
+  assert.deepEqual(t, { l: 0, r: 0, text: '', oneRow: true });
+  const closeW = () => page.evaluate(() => [Math.round(document.querySelector('#tClose').getBoundingClientRect().width), Math.round(document.querySelector('#slides').getBoundingClientRect().width)]);
+  const [c1, p1] = await closeW();
+  const sp = await page.evaluate(() => { const r = document.querySelector('#lsplit').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.mouse.move(sp.x + 120, sp.y, { steps: 5 }); await page.mouse.up();
+  const [c2, p2] = await closeW();
+  assert.ok(p2 > p1 + 100 && c2 - c1 === p2 - p1, `the close button grows with the panel (${c1}→${c2}, panel ${p1}→${p2})`);
+  await page.mouse.move(sp.x + 120, sp.y); await page.mouse.down(); await page.mouse.move(sp.x, sp.y, { steps: 5 }); await page.mouse.up();
+  await page.click('#tClose');
+  noErrors('panels');
+});
+
+test('right-click in a table: "Táblázat törlése" deletes the whole table', async () => {
+  await freshDoc('tabla');
+  await page.evaluate(() => window.mprezi.addTable(2, 2));
+  const id = await page.evaluate(() => window.mprezi.doc.slides[0].objects.find(o => o.type === 'table').id);
+  await page.evaluate(id => window.mprezi.enterEdit(id), id);
+  assert.ok(await until(id => !!document.querySelector(`#stage .obj[data-id="${id}"] td`), id));
+  const c = await page.evaluate(id => { const r = document.querySelector(`#stage .obj[data-id="${id}"] td`).getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; }, id);
+  await page.mouse.click(c.x, c.y); await page.mouse.click(c.x, c.y, { button: 'right' });
+  assert.ok(await until(() => [...document.querySelectorAll('.ctxmenu .pitem')].some(b => /Táblázat törlése/.test(b.textContent))), 'the menu has the item');
+  await page.evaluate(() => [...document.querySelectorAll('.ctxmenu .pitem')].find(b => /Táblázat törlése/.test(b.textContent)).click());
+  assert.ok(await until(() => !window.mprezi.doc.slides[0].objects.some(o => o.type === 'table')), 'the table is gone');
+  noErrors('delete table');
 });

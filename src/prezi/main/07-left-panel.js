@@ -3,7 +3,7 @@ const slidesNav = $('#slides'), mainEl = $('#main');
 function setLeftWidth(w) {
   w = Math.max(130, Math.min(420, Math.round(w)));
   mainEl.style.setProperty('--lw', w + 'px'); document.body.style.setProperty('--lw', w + 'px');
-  mainEl.style.setProperty('--tk', ((w - 64) / W).toFixed(4));
+  mainEl.style.setProperty('--tk', ((w - 54) / W).toFixed(4));   // 27 px beside the slide pictures on both sides
   return w;
 }
 setLeftWidth(+lsGet(LS.left) || 176);
@@ -132,14 +132,14 @@ function renderTemplateList() {
     t.ondrop = e => { e.preventDefault(); const from = e.dataTransfer.getData('text/layout'); if (from && from !== k) moveLayout(from, k); };
     list.appendChild(t);
     if (tcur === k) {
-      const a = document.createElement('div'); a.className = 'slide-actions';
-      a.innerHTML = `<button class="tb" id="lAdd" title="Új elrendezés a sablonba">${svgIcon('plus')}<span>Új dia</span></button>
+      const a = document.createElement('div'); a.className = 'slide-actions ltray';
+      a.innerHTML = `<button class="tb" id="lAdd" title="Új elrendezés a sablonba">${svgIcon('plus')}</button>
         <button class="tb" id="lDup" title="Elrendezés másolása">${svgIcon('copy')}</button>
         <button class="tb" id="lDel" title="Elrendezés törlése" ${keys.length < 2 ? 'disabled' : ''}>${svgIcon('trash')}</button>`;
       list.appendChild(a);
     }
   });
-  if (tcur === 'master') { const a = document.createElement('div'); a.className = 'slide-actions'; a.innerHTML = `<button class="tb" id="lAdd" title="Új elrendezés a sablonba">${svgIcon('plus')}<span>Új dia</span></button>`; list.appendChild(a); }
+  if (tcur === 'master') { const a = document.createElement('div'); a.className = 'slide-actions mtray'; a.innerHTML = `<button class="tb" id="lAdd" title="Új elrendezés a sablonba">${svgIcon('plus')}</button>`; m.after(a); }
   $('#tClose').onclick = closeTemplateBuilder;
   $('#slidesX').onclick = () => slidesVisible(false);
   $('#lAdd').onclick = () => { if (editing) exitEdit(); const k = 'l' + uid(); doc.templates[k] = {name: 'Új dia', ownBg: false, background: null, bgColor: '#ffffff', showMaster: true,
