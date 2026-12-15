@@ -1,4 +1,4 @@
-# Matekos Prezi 1.7.1
+# Matekos Prezi 1.7.2
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -248,6 +248,11 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
   * template editor: the + button has no text, the options under the selected layout are as wide as its picture, the
     close button follows the left panel's width; the left panel has 15 % less room beside the slide pictures;
   * right-click in a table: "Táblázat törlése".
+* 1.7.2:
+  * Paragraph popup: a list item's space before / after is the one really drawn (2 pt between items in older files),
+    the same as Lektor mód shows;
+  * Template editor: the master and the layouts stand in the middle of the left panel;
+  * Lektor mód: less room left beside the slide when fitting to the window.
 
 ## Export
 
