@@ -149,7 +149,7 @@ function renderTemplate(key, el, rmode) {
 
 const stage = $('#stage'), stageWrap = $('#stageWrap'), work = $('#work');
 let scale = 1, zoom = 'auto';
-const MARKS_ROOM_X = 190, MARKS_ROOM_Y = 24;          // slide pixels
+const MARKS_ROOM_X = 90, MARKS_ROOM_Y = 12;           // slide pixels
 function fitStage() {
   const r = work.getBoundingClientRect();
   // Lektor mód: the labels of the indents and spacing stand beside the text boxes, also past the slide's edges – fitting to

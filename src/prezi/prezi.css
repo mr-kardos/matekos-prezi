@@ -22,9 +22,12 @@
 .thumb.master,.thumb.layout{ grid-template-columns:1fr; }
 .thumb.master .no,.thumb.layout .no{ text-align:left; font-size:12px; color:var(--ink); padding:0 0 2px; }
 
-.thumb.layout{ padding-left:12px; border-left:2px solid var(--line); margin-left:4px; }
-.thumb.layout .frame{ width:calc(var(--tk) * 1280px - 18px); height:calc((var(--tk) * 1280px - 18px) * .5625); }
-.thumb.layout .frame .slide{ transform:scale(calc((var(--tk) * 1280 - 18) / 1280)); }
+/* the template editor's pictures in the middle of the panel: the master 27 px from both sides (as the slides), the
+   layouts 10 px further in on both sides, under the line that starts at the master's left edge */
+#tlist{ padding-left:22px; }
+.thumb.layout{ padding-left:8px; border-left:2px solid var(--line); margin-left:0; }
+.thumb.layout .frame{ width:calc(var(--tk) * 1280px - 20px); height:calc((var(--tk) * 1280px - 20px) * .5625); }
+.thumb.layout .frame .slide{ transform:scale(calc((var(--tk) * 1280 - 20) / 1280)); }
 #props{ border-left:1px solid var(--line); }
 #work.ws{ overflow:auto; display:flex; padding:28px; position:relative; }
 #stageWrap{ margin:auto; flex:none; position:relative; box-shadow:0 1px 3px rgba(20,30,45,.14), 0 10px 30px rgba(20,30,45,.10); }
@@ -915,7 +918,7 @@ span.tab .tab-sp{ display:inline-block; height:1px; }
 /* ---------- 1.7.1 ---------- */
 /* template editor: the options under the selected layout / the master exactly as wide as its picture */
 .slide-actions.mtray{ margin-left:0; width:calc(var(--tk) * 1280px); }
-.slide-actions.ltray{ margin-left:18px; width:calc(var(--tk) * 1280px - 18px); }
+.slide-actions.ltray{ margin-left:10px; width:calc(var(--tk) * 1280px - 20px); }
 .slide-actions.mtray, .slide-actions.ltray{ display:flex; justify-content:space-between; }
 .slide-actions.mtray .tb, .slide-actions.ltray .tb{ flex:1 1 0; min-width:0; max-width:40px; padding:0; }
 /* "Sablonszerkesztő bezárása": as wide as the left panel, the text wraps when the panel is narrow */

@@ -592,6 +592,33 @@ test('Lektor mód as in Matekos Doksi: its options menu, signs grown with the te
   noErrors('Lektor mód');
 });
 
+test('older files: a list item\'s space before / after in the paragraph popup is what Lektor mód shows (2 pt between items)', async () => {
+  const li = t => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+  const d = { type: 'doc', content: [{ type: 'bulletList', content: [li('egy'), li('kettő'), li('három')] }, para('utána').content[0]] };
+  await openNoWait(await makeFile(base([{ id: 's1', template: 'ures', anims: [], objects: [box('L', d, { h: 300 })] }])), 'regilista.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'regilista'));
+  if (!await page.evaluate(() => document.querySelector('[data-cmd=marks]').classList.contains('on'))) await page.click('[data-cmd=marks]');
+  await page.evaluate(() => { window.mprezi.enterEdit('L'); window.mprezi.editor.commands.setTextSelection(3); });
+  assert.ok(await until(() => !!document.querySelector('#marksLayer .mk-box[data-id="L"] .mk-devs')));
+  const lektor = await page.evaluate(() => [...document.querySelectorAll('#marksLayer .mk-box[data-id="L"] .mk-devs')].map(e => e.textContent));
+  assert.match(lektor[0], /utána 2 pt/, 'Lektor mód: 2 pt after the first item: ' + lektor);
+  assert.doesNotMatch(lektor[0], /előtte/);
+  await page.evaluate(() => document.querySelector('[data-pop="popPara"]').click()); await page.waitForTimeout(200);
+  const pf = await page.evaluate(() => ['spaceBefore', 'spaceAfter'].map(k => +document.querySelector(`#popPara [data-pf="${k}"]`).value));
+  assert.deepEqual(pf, [0, 2], 'the popup shows the same');
+  await page.keyboard.press('Escape');
+  // the list's last item: the box's space after, in both
+  await page.evaluate(() => window.mprezi.editor.commands.setTextSelection(20));
+  await page.waitForTimeout(300);
+  const last = await page.evaluate(() => Math.round(parseFloat(getComputedStyle(document.querySelectorAll('#stage .obj[data-id="L"] li > p')[2]).paddingBottom) * 0.75 * 10) / 10);
+  await page.evaluate(() => document.querySelector('[data-pop="popPara"]').click()); await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => +document.querySelector('#popPara [data-pf="spaceAfter"]').value), last, 'the last item: what is drawn');
+  assert.ok(last > 2);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.mprezi.exitEdit()); await page.click('[data-cmd=marks]');
+  noErrors('list spacing in older files');
+});
+
 test('text styles: space before / after and "no space between same-style paragraphs" reach the boxes (as Doksi\'s paragraph styles)', async () => {
   const two = { type: 'doc', content: [para('Első').content[0], para('Második').content[0], para('Harmadik').content[0]] };
   await openNoWait(await makeFile({ ...base([{ id: 's1', template: 'ures', anims: [], objects: [box('B', two, { styleRef: 'body' })] }]), version: 5 }), 'stilus.mprezi');
@@ -645,7 +672,8 @@ test('Lektor mód (1.7.1): no report for boxes over each other, paragraph labels
   assert.equal(a.over, 0, 'text boxes over each other are not reported');
   assert.equal(a.devs, 0, 'no paragraph labels on boxes that are not selected');
   assert.equal(a.dup, false, 'the first slide is not a copy');
-  assert.ok(a.w < scaleOff * 0.9, `fitting the window leaves room for the labels (${a.w} < ${scaleOff})`);
+  assert.ok(a.w < scaleOff * 0.95, `fitting the window leaves room for the labels (${a.w} < ${scaleOff})`);
+  assert.ok(a.w > scaleOff * 1280 / (1280 + 190), `the room beside the slide is less than half of 1.7.1's (${a.w} vs ${scaleOff})`);
   assert.equal(a.thumbs.length, 1, 'only the copy has a mark on its thumbnail: ' + JSON.stringify(a.thumbs));
   assert.match(a.thumbs[0], /megkettőzött/);
   await page.evaluate(() => window.mprezi.setSel(['A']));
@@ -717,6 +745,9 @@ test('left panel: 27 px beside the slide pictures; template editor: the options 
   assert.deepEqual(g, [27, 27]);
   await page.click('#bTpl');
   assert.ok(await until(() => !!document.querySelector('#tClose')));
+  const gaps = await page.evaluate(() => { const sl = document.querySelector('#slides').getBoundingClientRect();
+    return [...document.querySelectorAll('#tlist .frame')].map(f => { const b = f.getBoundingClientRect(); return Math.round(b.left - sl.left) - Math.round(sl.right - b.right); }); });
+  assert.ok(gaps.length >= 2 && gaps.every(d => Math.abs(d) <= 1), 'the master and the layouts stand in the middle of the panel: ' + gaps);
   await page.evaluate(() => document.querySelector('#tlist .thumb.layout').click());
   assert.ok(await until(() => !!document.querySelector('.slide-actions.ltray')));
   const t = await page.evaluate(() => { const a = document.querySelector('.slide-actions.ltray').getBoundingClientRect(), f = document.querySelector('#tlist .thumb.cur .frame').getBoundingClientRect(), bs = [...document.querySelectorAll('.slide-actions.ltray .tb')].map(b => b.getBoundingClientRect().top);

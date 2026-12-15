@@ -501,13 +501,20 @@ $('#popPara').onopen = () => {
   const first = !ed && (selObj()?.doc?.content || []).find(b => b.type === 'paragraph' || b.type === 'heading');
   const a = ed ? (ed.isActive('heading') ? ed.getAttributes('heading') : ed.getAttributes('paragraph')) : (first?.attrs || {});
   const inList = !!ed && ed.isActive('listItem'), bs = boxStyle();
+  // a list item's space before / after: what it really has (2 pt in older files, 0 with "no space between list items",
+  // the box's space after at the end of the list…) – the value Lektor mód shows
+  const eff = {};
+  if (inList) try {
+    const $f = ed.state.selection.$from, el = ed.view.nodeDOM($f.before($f.depth));
+    if (el && el.nodeType === 1) { const cs = getComputedStyle(el), pt = v => Math.round((parseFloat(v) || 0) * 0.75 * 10) / 10; eff.spaceBefore = pt(cs.paddingTop); eff.spaceAfter = pt(cs.paddingBottom); }
+  } catch (e) { /* the settings only */ }
   for (const inp of $$('#popPara [data-pf]')) {
     const k = inp.dataset.pf;
     if (k === 'ctx') inp.checked = a.ctx ?? (inList ? stylesOf().body.listCtx !== false : bs.contextual);
     else if (inp.type === 'checkbox') inp.checked = !!a[k];
     else {      // the value in effect: set on the paragraph, or the box's (never an empty box)
       const st = inList && !ed.isActive('heading') ? {...bs, indentLeft: 0, firstLine: 0} : bs;
-      inp.value = a[k] ?? (st[k] ?? 0);
+      inp.value = eff[k] ?? a[k] ?? (st[k] ?? 0);
     }
   }
   const lst = ed && listAroundAny(ed.state);
