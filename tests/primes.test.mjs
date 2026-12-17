@@ -121,3 +121,11 @@ test('math italic Greek letters are drawn with the upright ones', () => {
   assert.equal(uprightGreek(cp('𝜕')), null);                         // ∂ stays
   assert.equal(uprightGreek(cp('x')), null);
 });
+
+test("MathLive's \\imaginaryI, \\exponentialE, \\differentialD, \\differencedelta become plain TeX (MathJax drew them red)", () => {
+  assert.equal(primesTeX(String.raw`\imaginaryI^2=-1`), String.raw`\mathrm{i}^2=-1`);
+  assert.equal(primesTeX(String.raw`\exponentialE^x+\imaginaryJ`), String.raw`\mathrm{e}^x+\mathrm{j}`);
+  assert.equal(primesTeX(String.raw`\int x\,\differentialD x`), String.raw`\int x\,\mathrm{d} x`);
+  assert.equal(primesTeX(String.raw`\differencedelta y`), String.raw`\Delta y`);
+  assert.equal(primesTeX(String.raw`\imaginaryIx`), String.raw`\imaginaryIx`, 'only the whole command');
+});

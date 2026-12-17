@@ -44,13 +44,14 @@ const CATS = [
     ['<', '<'], ['>', '>'], ['≤', '\\le'], ['≥', '\\ge'], ['≪', '\\ll'], ['≫', '\\gg'], ['±', '\\pm', 'Plusz-mínusz'], ['∓', '\\mp', 'Mínusz-plusz'], ['%', '\\%'], ['!', '!', 'Faktoriális'],
     ['<span class="fr"><i>a</i><b></b><i>b</i></span>', '\\frac{#@}{#?}', 'Tört'], ['▢<span class="fr"><i>▢</i><b></b><i>▢</i></span>', '#?\\frac{#?}{#?}', 'Vegyes szám'],
     ['√▢', '\\sqrt{#0}', 'Négyzetgyök'], ['ⁿ√▢', '\\sqrt[#?]{#0}', 'n-edik gyök'], ['x²', '#@^{2}', 'Négyzet'], ['x³', '#@^{3}', 'Köb'], ['xⁿ', '#@^{#?}', 'Hatvány'], ['xₙ', '#@_{#?}', 'Alsó index'], ['xₙᵐ', '#@_{#?}^{#?}', 'Alsó és felső index'], ['10ⁿ', '10^{#?}', 'Tíz hatványa'],
-    ['( )', '\\left(#0\\right)'], ['[ ]', '\\left[#0\\right]'], ['{ }', '\\left\\{#0\\right\\}'], ['|x|', '\\left|#0\\right|', 'Abszolútérték'], ['⌊x⌋', '\\lfloor #0\\rfloor', 'Alsó egészrész'], ['⌈x⌉', '\\lceil #0\\rceil', 'Felső egészrész'],
-    ['x̄', '\\overline{#0}', 'Felülvonás'], ['x̲', '\\underline{#0}', 'Aláhúzás'], ['…', '\\ldots', 'Pontok'], ['⋯', '\\cdots', 'Középső pontok'], ['∣', '\\mid', 'Osztója'], ['∤', '\\nmid', 'Nem osztója'], ['mod', '\\equiv#?\\pmod{#?}', 'Kongruencia (mod)']
+    ['( )', '\\left(#0\\right)', 'Kerek zárójel'], ['[ ]', '\\left[#0\\right]', 'Szögletes zárójel'], ['{ }', '\\left\\{#0\\right\\}', 'Kapcsos zárójel'], ['|x|', '\\left|#0\\right|', 'Abszolútérték'], ['⌊x⌋', '\\lfloor #0\\rfloor', 'Alsó egészrész'], ['⌈x⌉', '\\lceil #0\\rceil', 'Felső egészrész'],
+    ['x̄', '\\overline{#0}', 'Felülvonás'], ['x̲', '\\underline{#0}', 'Aláhúzás'], ['∣', '\\mid', 'Osztója'], ['∤', '\\nmid', 'Nem osztója'], ['mod', '\\equiv#?\\pmod{#?}', 'Kongruencia (mod)']
   ]],
   ['Görög', [
     ...'alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega'.split(' ').map(n => [GREEK[n], '\\' + n, n]),
     ['ο', 'o', 'omikron'],
-    ...'Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega'.split(' ').map(n => [GREEK[n], '\\' + n, n])
+    ...'Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega'.split(' ').map(n => [GREEK[n], '\\' + n, n]),
+    ['°', '\\degree', 'Fok']
   ]],
   ['Függvények', [
     ['sin', '\\sin'], ['cos', '\\cos'], ['tg', '\\tg'], ['ctg', '\\ctg'], ['arcsin', '\\arcsin'], ['arccos', '\\arccos'], ['arc tg', '\\arctg'], ['arc ctg', '\\arcctg'],
@@ -109,7 +110,8 @@ const CATS = [
     ['→', '\\to'], ['←', '\\leftarrow'], ['↔', '\\leftrightarrow'], ['⇒', '\\Rightarrow'], ['⇐', '\\Leftarrow'], ['⇔', '\\Leftrightarrow'], ['↦', '\\mapsto'], ['↑', '\\uparrow'], ['↓', '\\downarrow'], ['⟶', '\\longrightarrow'], ['⟹', '\\Longrightarrow']
   ]],
   ['Egyéb', [
-    ['Space', '\\ ', 'Szóköz'], ['Nagy space', '\\quad', 'Nagy szóköz (\\quad)'], ['Óriás space', '\\qquad', 'Óriás szóköz (\\qquad)'], ['<span style="border:1.5px solid currentColor;padding:0 4px">x</span>', '\\boxed{#0}', 'Bekeretezés (\\boxed)']
+    ['Space', '\\ ', 'Szóköz'], ['Nagy space', '\\quad', 'Nagy szóköz (\\quad)'], ['Óriás space', '\\qquad', 'Óriás szóköz (\\qquad)'], ['<span style="border:1.5px solid currentColor;padding:0 4px">x</span>', '\\boxed{#0}', 'Bekeretezés (\\boxed)'],
+    ['…', '\\ldots', 'Pontok'], ['⋯', '\\cdots', 'Középső pontok'], ['Aa', '\\text{#?}', 'Álló szöveg a képletben (\\text) – a végén a → nyíllal vissza a képletbe']
   ]]
 ];
 /* ---- the dialog ---- */
@@ -219,6 +221,8 @@ function insert(tpl) {
   if (editSource === 'tex') syncTexToField();
   editSource = 'mf';
   mf.focus();
+  // upright text: MathLive takes no empty box in \text{}, so the typing goes on in its text mode
+  if (tpl === '\\text{#?}') { mf.executeCommand(['switchMode', 'text']); return; }
   if (typeof mf.executeCommand === 'function') mf.executeCommand(['insert', tpl, { selectionMode: 'placeholder', focus: true, format: 'latex' }]);
   syncFromField();
   fitSoon();
@@ -334,12 +338,14 @@ function build() {
   mf.macros = { ...mf.macros, ...Object.fromEntries(Object.entries(MACROS).map(([k, v]) => [k, { args: 0, def: v, captureSelection: true, expand: false }])) };
   mf.menuItems = [];
   mf.smartFence = true;
+  // MathLive's own typing shortcuts are off: only the words in WORDS and the symbols handled in keydown are converted
+  mf.inlineShortcuts = {};
   mf.addEventListener('input', () => {
     if (suppressMfInput) return;
     markPlaceholders(); syncFromField(); fitSoon();
   });
   mf.addEventListener('selection-change', markPlaceholders);
-  mf.addEventListener('pointerdown', () => { lbuf = ''; });
+  mf.addEventListener('pointerdown', () => { lbuf = ''; afterUnit = false; });
   if (mf.shadowRoot) {
     new MutationObserver(markPlaceholders).observe(mf.shadowRoot, { subtree: true, childList: true, characterData: true });
     const st = document.createElement('style');
@@ -349,13 +355,24 @@ function build() {
   mf.addEventListener('keydown', e => {
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), altGr = e.getModifierState && e.getModifierState('AltGraph');
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    // a space right after a unit would go into the unit's text (in math a space is nothing anyway)
+    if (afterUnit && e.key === ' ' && !mod) { stop(); return; }
+    if (!['Shift', 'Alt', 'Control', 'Meta', 'AltGraph', 'CapsLock'].includes(e.key)) afterUnit = false;
     if (e.key.length !== 1) { if (e.key === 'Backspace') lbuf = lbuf.slice(0, -1); else if (!['Shift', 'Alt', 'Control', 'Meta', 'AltGraph', 'CapsLock'].includes(e.key)) lbuf = ''; }
+    else if (mod && !altGr) lbuf = '';
     if (e.key === 'Enter' && !e.shiftKey) { stop(); apply(); return; }
     if (e.key === 'Enter' && e.shiftKey) { stop(); flushWord(); newRow(); return; }
     if (e.key === 'Escape') { stop(); close(); return; }
     if (mod && !e.altKey && k === 'm') { stop(); apply(); return; }
     if (mod && !e.altKey && k === 'h')   /* (with or without Shift: ⌘+H hides the app on a Mac) */ { stop(); mf.executeCommand('moveToSuperscript'); return; }
     if (mod && !e.altKey && k === 'l') { stop(); mf.executeCommand('moveToSubscript'); return; }
+    // in upright text (\text{…}): the characters as they are, no word or symbol conversions
+    if (mf.mode === 'text') {
+      lbuf = '';
+      if (e.key === 'ArrowRight' && !e.shiftKey && !/^\\text\{/.test(after1())) { stop(); mf.executeCommand(['switchMode', 'math']); return; }   // → at the end: back to the formula
+      if (e.key.length === 1 && (altGr || !mod)) { stop(); mf.executeCommand(['typedText', e.key]); }
+      return;
+    }
     // the character the keyboard really produced (MathLive may guess the layout wrongly: on a Hungarian
     // keyboard Shift+7 is "=", which it took for "/" and turned into a fraction)
     // digits too: on a Mac with a Hungarian layout the 0 key (left of 1) was not understood by MathLive
@@ -367,6 +384,9 @@ function build() {
       flushWord();
       if (e.key === '/') mf.executeCommand(['insert', '/']);                 // a slash is a slash (fraction: the palette)
       else if (e.key === '*') mf.executeCommand(['insert', '\\cdot']);
+      else if (e.key === '=' && /^[<>]$/.test(before(1))) { const g = before(1) === '<' ? '\\le' : '\\ge'; mf.executeCommand('deleteBackward'); mf.executeCommand(['insert', g]); }   // <= ≤, >= ≥
+      else if (e.key === '\u2206') mf.executeCommand(['insert', '\\Delta']);              // ∆ (increment) is Δ
+      else if (e.key === '≈') mf.executeCommand(['insert', '\\approx']);
       else if (e.key === '^') mf.executeCommand('moveToSuperscript');
       else if (e.key === '_') mf.executeCommand('moveToSubscript');
       else mf.executeCommand(['typedText', e.key]);
@@ -411,7 +431,7 @@ function build() {
       if (k >= 0) f.splice(k, 1); else f.push(it[1]);
       saveFav(f); showCat(curCat); return;
     }
-    insert(it[1]);
+    flushWord(); insert(it[1]);
   };
   dlg.querySelector('#mkFavDone').addEventListener('click', () => { setFavMode(false); showCat('fav'); });
   for (const id of ['#mkPal']) { const el = dlg.querySelector(id); el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', pick); }
@@ -479,7 +499,7 @@ function setFavMode(on) {
 }
 /** TeX shown on a palette button: the template with sample letters and empty boxes. */
 function labelTex(tpl) {
-  if (/^\\(,|q?quad|;|:|!| )$/.test(tpl)) return null;              // spacing: keep the word label (it has nothing to draw)
+  if (/^\\(,|q?quad|;|:|!| )$/.test(tpl) || /^\\text\{/.test(tpl)) return null;              // spacing: keep the word label (it has nothing to draw)
   return tpl.replace(/#@/g, 'x').replace(/#0/g, 'a').replace(/#\?/g, '\\square');
 }
 function showCat(i) {
@@ -508,26 +528,45 @@ function hide() {
   dlg.hidden = true; onApply = onDelete = null; if (favMode) setFavMode(false);
 }
 function close() { const a = onApply; hide(); a && a(null); }
-/* typing shortcuts (sin, tg, sqrt, alpha…): letters are inserted as typed, and a finished name becomes its command */
-let lbuf = '', SHORT = null;
-function shortcuts() {
-  if (SHORT) return SHORT;
-  SHORT = {};
-  for (const [k, v] of Object.entries(mf.inlineShortcuts || {})) if (/^[a-zA-Z]+$/.test(k)) { const t = typeof v === 'string' ? v : v?.value; if (t) SHORT[k] = t; }
-  Object.assign(SHORT, {tg: '\\tg', ctg: '\\ctg', arctg: '\\arctg', arcctg: '\\arcctg', sh: '\\sh', ch: '\\ch', th: '\\th', sqrt: '\\sqrt{#?}'});
-  return SHORT;
+/* typing shortcuts: letters are inserted as typed, and a finished word of WORDS becomes its command (only names that
+   stay words – function names, units… –, no Greek letters or symbols: those come from the palette) */
+const WORDS = {
+  sin: '\\sin', cos: '\\cos', tan: '\\tan', tg: '\\tg', cot: '\\cot', cotg: '\\operatorname{cotg}', ctg: '\\ctg', sec: '\\sec', csc: '\\csc', cosec: '\\operatorname{cosec}',
+  arcsin: '\\arcsin', arccos: '\\arccos', arctan: '\\arctan', arctg: '\\arctg', arcctg: '\\arcctg', arcsec: '\\operatorname{arcsec}', arccsc: '\\operatorname{arccsc}',
+  sinh: '\\sinh', cosh: '\\cosh', tanh: '\\tanh', coth: '\\coth', sech: '\\operatorname{sech}', sh: '\\sh', ch: '\\ch', th: '\\th', cth: '\\cth',
+  arsinh: '\\operatorname{arsinh}', arcosh: '\\operatorname{arcosh}', arccosh: '\\operatorname{arccosh}', artanh: '\\operatorname{artanh}', arctanh: '\\operatorname{arctanh}', arcsech: '\\operatorname{arcsech}', arccsch: '\\operatorname{arccsch}',
+  log: '\\log_{#?}', ln: '\\ln', lg: '\\lg', exp: '\\exp',
+  lim: '\\lim_{#?\\to#?}', liminf: '\\liminf_{#?}', limsup: '\\limsup_{#?}',
+  max: '\\max', min: '\\min', det: '\\det', arg: '\\arg', gcd: '\\gcd', lcm: '\\operatorname{lcm}', Re: '\\operatorname{Re}', Im: '\\operatorname{Im}', erf: '\\operatorname{erf}', erfc: '\\operatorname{erfc}',
+  argmax: '\\operatorname*{arg\\,max}_{#?}', argmin: '\\operatorname*{arg\\,min}_{#?}', mod: '\\bmod{#?}',
+  mm: '\\text{mm}', cm: '\\text{cm}', dm: '\\text{dm}', km: '\\text{km}', kg: '\\text{kg}', dkg: '\\text{dkg}',
+  sint: '\\sin t', dx: '\\mathrm{d}x', dy: '\\mathrm{d}y', dt: '\\mathrm{d}t'
+};
+let lbuf = '';
+const NAMES = Object.keys(WORDS);
+/** The TeX of the last n things before the cursor ('' if there are fewer, or MathLive cannot tell). */
+function after1() { try { const p = mf.position; return p < mf.lastOffset ? String(mf.getValue(p, p + 1, 'latex') || '') : ''; } catch (e) { return ''; } }
+function before(n) { try { const p = mf.position; return p >= n ? String(mf.getValue(p - n, p, 'latex') || '') : ''; } catch (e) { return ''; } }
+/** Insert a word's TeX; after a unit (\\text{cm}) the typing goes on in math, not in the unit's text. */
+let afterUnit = false;
+function put(latex) { mf.executeCommand(['insert', latex]); if (/^\\text\{/.test(latex)) { afterUnit = true; try { mf.mode = 'math'; } catch (e) { /* older MathLive */ } } }
+/** Replace the typed word (the last n letters) – only if they really stand side by side before the cursor: p, then i in
+ *  its index (p_i) is no "pi". */
+function replaceTail(word, latex) {
+  if (before(word.length) !== word) return false;
+  for (let i = 0; i < word.length; i++) mf.executeCommand('deleteBackward');
+  put(latex); return true;
 }
-function replaceTail(n, latex) { for (let i = 0; i < n; i++) mf.executeCommand('deleteBackward'); mf.executeCommand(['insert', latex]); }
 function typeLetter(c) {
-  const d = shortcuts(), names = Object.keys(d);
   mf.executeCommand(['insert', c]); lbuf += c;
-  if (!names.some(n => n.startsWith(lbuf))) {
+  if (before(lbuf.length) !== lbuf) lbuf = c;                 // the letters before were not beside this one (an index, a click…)
+  if (!NAMES.some(n => n.startsWith(lbuf))) {
     const head = lbuf.slice(0, -1);
-    if (head && d[head]) { replaceTail(lbuf.length, d[head]); mf.executeCommand(['insert', c]); }
-    lbuf = names.some(n => n.startsWith(c)) ? c : '';
-  } else if (d[lbuf] && !names.some(n => n !== lbuf && n.startsWith(lbuf))) { replaceTail(lbuf.length, d[lbuf]); lbuf = ''; }
+    if (head && WORDS[head] && before(lbuf.length) === lbuf) { for (let i = 0; i < lbuf.length; i++) mf.executeCommand('deleteBackward'); put(WORDS[head]); mf.executeCommand(['insert', c]); }
+    lbuf = NAMES.some(n => n.startsWith(c)) ? c : '';
+  } else if (WORDS[lbuf] && !NAMES.some(n => n !== lbuf && n.startsWith(lbuf))) { replaceTail(lbuf, WORDS[lbuf]); lbuf = ''; }
 }
-function flushWord() { const d = shortcuts(); if (lbuf && d[lbuf]) replaceTail(lbuf.length, d[lbuf]); lbuf = ''; }
+function flushWord() { if (lbuf && WORDS[lbuf]) replaceTail(lbuf, WORDS[lbuf]); lbuf = ''; }
 function apply() {
   flushWord();
   const t = cleanTex();

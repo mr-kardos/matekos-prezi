@@ -777,3 +777,64 @@ test('right-click in a table: "Táblázat törlése" deletes the whole table', a
   assert.ok(await until(() => !window.mprezi.doc.slides[0].objects.some(o => o.type === 'table')), 'the table is gone');
   noErrors('delete table');
 });
+
+test('formula editor: only words that stay words are converted, no π from p_i, <= and >=, units as text; the palette changes; MathLive commands draw', async () => {
+  await freshDoc('keplet');
+  const openEd = async () => { await page.click('[data-cmd=math]'); assert.ok(await until(() => !document.querySelector('#mathDlg').hidden), 'formula editor opened'); };
+
+  const typeIn = async keys => {
+    await openEd();
+    await page.evaluate(() => { const mf = document.querySelector('#mdField'); mf.value = ''; mf.focus(); });
+    for (const k of keys) { if (k.startsWith('#')) await page.locator('#mdField').press(k.slice(1)); else await page.locator('#mdField').pressSequentially(k, { delay: 20 }); }
+    await page.waitForTimeout(200);
+    const v = await page.evaluate(() => document.querySelector('#mdField').value);
+    await page.keyboard.press('Escape');
+    assert.ok(await until(() => document.querySelector('#mathDlg').hidden), 'formula editor closed');
+    return v.replace(/\s+/g, '');
+  };
+  // a letter in an index is no part of a word before it (p_i is no π)
+  assert.equal(await typeIn(['p_i']), 'p_{i}');
+  assert.equal(await typeIn(['p^i']), 'p^{i}');
+  assert.equal(await typeIn(['p', '#Control+l', 'i']), 'p_{i}', 'Ctrl+L: index');
+  assert.equal(await typeIn(['p', '#Control+h', 'i']), 'p^{i}', 'Ctrl+H: exponent');
+  // only words that stay words: no Greek letters, symbols or structures from typed names
+  for (const w of ['pi', 'alpha', 'sqrt', 'NN', 'xx', 'oo']) assert.equal(await typeIn([w]), w, w + ' stays as typed');
+  assert.equal(await typeIn(['sinx+cosx']), '\\sinx+\\cosx');
+  assert.equal(await typeIn(['tgx']), '\\tgx');
+  assert.equal(await typeIn(['dx']), '\\mathrm{d}x', 'no \\differentialD');
+  assert.equal(await typeIn(['5cm+3dkg']), '5\\text{cm}+3\\text{dkg}', 'units are upright text, and the typing goes on in math');
+  assert.equal(await typeIn(['2dm x']), '2\\text{dm}x');
+  assert.equal(await typeIn(['8kg+1mm+2km']), '8\\text{kg}+1\\text{mm}+2\\text{km}');
+  // symbols: <= and >= (=> stays)
+  assert.equal(await typeIn(['a<=b']), 'a\\leb');
+  assert.equal(await typeIn(['a>=b']), 'a\\geb');
+  assert.equal(await typeIn(['a=>b']), 'a=>b');
+  assert.equal(await typeIn(['a*b']), 'a\\cdotb');
+  // the palette: … and ⋯ in Egyéb with the upright text button, named brackets, ° among the Greek letters
+  await openEd();
+  const tab = async name => { await page.evaluate(n => [...document.querySelectorAll('#mkTabs [data-c]')].find(b => b.textContent.trim() === n).click(), name); await page.waitForTimeout(100);
+    return page.evaluate(() => [...document.querySelectorAll('#mkPal .mk[data-i]')].map(b => b.title)); };
+  const basics = await tab('Alapok');
+  assert.ok(['Kerek zárójel', 'Szögletes zárójel', 'Kapcsos zárójel'].every(t => basics.includes(t)), 'the brackets have names');
+  assert.ok(!basics.includes('Pontok') && !basics.includes('Középső pontok'), 'the dots left Alapok');
+  const other = await tab('Egyéb');
+  assert.ok(other.includes('Pontok') && other.includes('Középső pontok') && other.some(t => /Álló szöveg/.test(t)), 'Egyéb: ' + other);
+  assert.ok((await tab('Görög')).includes('Fok'), 'the degree sign among the Greek letters');
+  // the upright text button: \text{…} to type into
+  await page.evaluate(() => { const mf = document.querySelector('#mdField'); mf.value = ''; mf.focus(); });
+  await tab('Egyéb');
+  await page.evaluate(() => [...document.querySelectorAll('#mkPal .mk[data-i]')].find(b => /Álló szöveg/.test(b.title)).click());
+  await page.locator('#mdField').pressSequentially('ha sin x', { delay: 20 });
+  await page.locator('#mdField').press('ArrowRight');                  // at the end: back to the formula
+  await page.locator('#mdField').pressSequentially('+sinx', { delay: 20 });
+  assert.equal(await page.evaluate(() => document.querySelector('#mdField').value.replace(/\s+(?=[\\+])/g, '')), '\\text{ha sin x}+\\sin x', 'no conversions in the text; → leaves it');
+  await page.keyboard.press('Escape');
+  await until(() => document.querySelector('#mathDlg').hidden);
+  // formulas saved with MathLive's own commands draw (no red TeX)
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'math', attrs: { tex: String.raw`\imaginaryI^2+\exponentialE^x+\int x\,\differentialD x+\differencedelta y`, display: false, wrap: true } }] }] };
+  await openNoWait(await makeFile(base([{ id: 's1', template: 'ures', anims: [], objects: [box('m', doc)] }])), 'mlparancs.mprezi');
+  assert.ok(await until(() => window.mprezi.doc?.title === 'mlparancs'));
+  assert.ok(await until(() => !!document.querySelector('#stage .math svg')), 'drawn');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#stage .math .merr, #stage .math [data-mjx-error]').length), 0, 'no red TeX');
+  noErrors('formula editor 1.7.3');
+});

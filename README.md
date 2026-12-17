@@ -1,4 +1,4 @@
-# Matekos Prezi 1.7.2
+# Matekos Prezi 1.7.3
 
 Presentation editor with live inline TeX, the twin of **Matekos Doksi**. Built with **TipTap**
 (text editor), **MathJax 4** (formulas), **MathLive** (visual formula editor) and **Tauri 2**
@@ -253,6 +253,15 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
     the same as Lektor mód shows;
   * Template editor: the master and the layouts stand in the middle of the left panel;
   * Lektor mód: less room left beside the slide when fitting to the window.
+* 1.7.3:
+  * formula editor: only names that stay words are converted while typing (function names such as `sin`, `tg`,
+    `lg`, `log`, `lim`, `max`; `dx`; the units `mm`, `cm`, `dm`, `km`, `kg`, `dkg` as upright text) – no Greek
+    letters, symbols or structures from typed names any more; `<=` → ≤, `>=` → ≥;
+  * formula editor: a letter typed in an index or exponent is no longer joined with the letter before it (`p_i`
+    no longer becomes π); MathLive's `\imaginaryI`, `\exponentialE`, `\differentialD` and `\differencedelta`
+    are written and drawn as plain TeX (they showed as red TeX);
+  * formula palette: the two "…" buttons moved to Egyéb, with a new "Álló szöveg" (upright text, `\text`) button
+    (→ at its end goes back to the formula); the three bracket buttons have their names; ° also among the Greek letters.
 
 ## Export
 

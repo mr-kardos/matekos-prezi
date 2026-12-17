@@ -7,6 +7,8 @@ export const cleanTeX = t => primesTeX(String(t || '').replace(/[\u200B-\u200D\u
  *  become \degree (which renders with the font's 0xB0 degree glyph, and bold in bold formulas). */
 export function primesTeX(t) {
   let s = String(t || '')
+    // MathLive's own commands for i, j, e, d and Δ: plain TeX (MathJax, Word and LaTeX know these)
+    .replace(/\\(imaginaryI|imaginaryJ|exponentialE|differentialD|differencedelta)(?![a-zA-Z])/g, (m, k) => ({imaginaryI: '\\mathrm{i}', imaginaryJ: '\\mathrm{j}', exponentialE: '\\mathrm{e}', differentialD: '\\mathrm{d}', differencedelta: '\\Delta'})[k])
     .replace(/(?:\{\s*\}\s*)?\^\s*(?:\{\s*(?:\\circ(?![a-zA-Z])|\\degree(?![a-zA-Z])|[°∘˚º◦])\s*\}|\\circ(?![a-zA-Z])|\\degree(?![a-zA-Z])|[°∘˚º◦])/g, (m, off, str) => /[a-zA-Z]/.test(str[off + m.length] || '') ? '\\degree ' : '\\degree')
     .replace(/‴/g, "'''").replace(/″/g, "''").replace(/′/g, "'")                 // prime signs typed as characters
     .replace(/\\(triple|double)prime(?![a-zA-Z])/g, (m, k) => k === 'triple' ? "'''" : "''")

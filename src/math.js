@@ -27,7 +27,9 @@ export function mjConfig(key, local, onReady) {
         arctg: '\\operatorname{arc\\,tg}', arcctg: '\\operatorname{arc\\,ctg}',
         sh: '\\operatorname{sh}', ch: '\\operatorname{ch}', th: '\\operatorname{th}', cth: '\\operatorname{cth}',
         R: '\\mathbb{R}', N: '\\mathbb{N}', Z: '\\mathbb{Z}', Q: '\\mathbb{Q}',
-        degree: '{\\nobreak\\mathord{\u00b0}}'
+        degree: '{\\nobreak\\mathord{\u00b0}}',
+        // what MathLive (the formula editor) wrote for i, e, d and Δ: formulas saved with them draw too
+        imaginaryI: '\\mathrm{i}', imaginaryJ: '\\mathrm{j}', exponentialE: '\\mathrm{e}', differentialD: '\\mathrm{d}', differencedelta: '\\Delta'
       }
     },
     startup: { typeset: false, ready: onReady }
