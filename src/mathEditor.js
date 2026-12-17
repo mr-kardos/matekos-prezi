@@ -117,7 +117,7 @@ const CATS = [
     ...'mm cm dm m'.split(' ').map(u => [u + '³', `\\text{ ${u}}^{3}`]),
     ...'ml cl dl l hl'.split(' ').map(u => [u, `\\text{ ${u}}`]),
     ...'mg g dkg kg t'.split(' ').map(u => [u, `\\text{ ${u}}`]),
-    ...'s min h'.split(' ').map(u => [u, `\\text{ ${u}}`]), ['km/h', '\\text{ km/h}'], ['m/s', '\\text{ m/s}'], ['°C', '\\text{ °C}', 'Celsius-fok'], ['Ft', '\\text{ Ft}', 'forint']
+    ...'s min h'.split(' ').map(u => [u, `\\text{ ${u}}`]), ['km/h', '\\text{ km/h}'], ['m/s', '\\text{ m/s}'], ['°C', '\\degree\\text{C}', 'Celsius-fok'], ['Ft', '\\text{ Ft}', 'forint']
   ]],
   ['Egyéb', [
     ['Space', '\\ ', 'Szóköz'], ['Nagy space', '\\quad', 'Nagy szóköz (\\quad)'], ['Óriás space', '\\qquad', 'Óriás szóköz (\\qquad)'], ['<span style="border:1.5px solid currentColor;padding:0 4px">x</span>', '\\boxed{#0}', 'Bekeretezés (\\boxed)'],
@@ -234,7 +234,7 @@ function insert(tpl) {
   // upright text: MathLive takes no empty box in \text{}, so the typing goes on in its text mode
   if (tpl === '\\text{#?}') { mf.executeCommand(['switchMode', 'text']); return; }
   if (typeof mf.executeCommand === 'function') mf.executeCommand(['insert', tpl, { selectionMode: 'placeholder', focus: true, format: 'latex' }]);
-  if (/^\\text\{ /.test(tpl)) { afterUnit = true; try { mf.mode = 'math'; } catch (e) { /* older MathLive */ } }   // a unit: on in math
+  if (/^\\text\{ |\\text\{[^{}#]*\}(?:\^\{\d\})?$/.test(tpl)) { afterUnit = true; try { mf.mode = 'math'; } catch (e) { /* older MathLive */ } }   // a unit: on in math
   syncFromField();
   fitSoon();
 }

@@ -138,3 +138,9 @@ test('e and i are always italic letters: \\mathrm{e}, \\mathrm i (also pasted) b
   assert.equal(primesTeX(String.raw`\mathrm{ex}+\mathrm{id}+\mathrm{exp}`), String.raw`\mathrm{ex}+\mathrm{id}+\mathrm{exp}`, 'only the single letters');
   assert.equal(primesTeX(String.raw`\cdot\exponentialE`), String.raw`\cdot e`);
 });
+
+test('°C: \\degree inside \\text (as MathLive writes it) becomes the ° sign; the °C button\'s \\degree\\text{C} stays', () => {
+  assert.equal(primesTeX(String.raw`2\text{ \degree C}`), String.raw`2\text{ °C}`);
+  assert.equal(primesTeX(String.raw`20\degree\text{C}`), String.raw`20\degree\text{C}`);
+  assert.equal(primesTeX(String.raw`\text{\degree}+30\degree`), String.raw`\text{°}+30\degree`);
+});

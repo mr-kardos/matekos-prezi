@@ -23,7 +23,8 @@ export function primesTeX(t) {
     .replace(/(?:\^\s*(?:\{\s*(?:(?:'|\\prime(?![a-zA-Z]))\s*)+\}|\\prime(?![a-zA-Z])))+/g, m => "'".repeat((m.match(/'|\\prime/g) || []).length))
     .replace(/([^{^\s\\]|\})\s*\\prime(?![a-zA-Z])/g, "$1'");
   // Replace standalone Unicode degree glyphs (° ˚ º) with \degree outside text-mode commands, and normalize ˚/º -> ° inside text-mode commands
-  if (/[°˚º]/.test(s)) {
+  // (\degree inside text – MathLive writes \text{ \degree C} – is a TeX error there: the ° sign itself)
+  if (/[°˚º]|\\degree/.test(s)) {
     let out = '', i = 0;
     while (i < s.length) {
       if (s[i] === '\\') {
@@ -31,7 +32,7 @@ export function primesTeX(t) {
         if (m) {
           let j = i + m[0].length, d = 1;
           while (j < s.length && d > 0) { if (s[j] === '\\') { j += 2; continue; } if (s[j] === '{') d++; else if (s[j] === '}') d--; j++; }
-          out += s.slice(i, j).replace(/[˚º]/g, '°');
+          out += s.slice(i, j).replace(/[˚º]/g, '°').replace(/\\degree(?![a-zA-Z])\s?/g, '°');
           i = j; continue;
         }
       }
