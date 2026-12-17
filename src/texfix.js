@@ -5,10 +5,16 @@ export const cleanTeX = t => primesTeX(String(t || '').replace(/[\u200B-\u200D\u
 /** Normalize primes and degrees in TeX: MathLive's \doubleprime / \tripleprime / \prime become plain TeX primes,
  *  and all upper-index \circ commands ({}^{\circ}, ^{\circ}, ^\circ), ^\degree, and Unicode degree glyphs (° ˚ º)
  *  become \degree (which renders with the font's 0xB0 degree glyph, and bold in bold formulas). */
+/** The constants e and i (and j) are always plain italic letters, as in Hungarian schools: \mathrm{e}, \mathrm i and
+ *  MathLive's \exponentialE, \imaginaryI, \imaginaryJ become e, i, j (also in pasted TeX). */
+export function uprightEI(t) {
+  return String(t || '').replace(/\\mathrm\s*(?:\{\s*([ei])\s*\}|([ei])(?![a-zA-Z]))|\\(imaginaryI|imaginaryJ|exponentialE)(?![a-zA-Z])/g,
+    (m, a, b, c, off, str) => (/\\[a-zA-Z]+$/.test(str.slice(0, off)) ? ' ' : '') + (a || b || {imaginaryI: 'i', imaginaryJ: 'j', exponentialE: 'e'}[c]));   // (\cdot e: not \cdote)
+}
 export function primesTeX(t) {
-  let s = String(t || '')
-    // MathLive's own commands for i, j, e, d and Δ: plain TeX (MathJax, Word and LaTeX know these)
-    .replace(/\\(imaginaryI|imaginaryJ|exponentialE|differentialD|differencedelta)(?![a-zA-Z])/g, (m, k) => ({imaginaryI: '\\mathrm{i}', imaginaryJ: '\\mathrm{j}', exponentialE: '\\mathrm{e}', differentialD: '\\mathrm{d}', differencedelta: '\\Delta'})[k])
+  let s = uprightEI(t)
+    // MathLive's own commands for d and Δ: plain TeX (MathJax, Word and LaTeX know these); i, j, e: uprightEI
+    .replace(/\\(differentialD|differencedelta)(?![a-zA-Z])/g, (m, k) => ({differentialD: '\\mathrm{d}', differencedelta: '\\Delta'})[k])
     .replace(/\\operatorname(\*?)\{\\mathrm\{([^{}]*)\}\}/g, '\\operatorname$1{$2}')       // MathLive: \operatorname{\mathrm{lnko}}
     .replace(/(?:\{\s*\}\s*)?\^\s*(?:\{\s*(?:\\circ(?![a-zA-Z])|\\degree(?![a-zA-Z])|[°∘˚º◦])\s*\}|\\circ(?![a-zA-Z])|\\degree(?![a-zA-Z])|[°∘˚º◦])/g, (m, off, str) => /[a-zA-Z]/.test(str[off + m.length] || '') ? '\\degree ' : '\\degree')
     .replace(/‴/g, "'''").replace(/″/g, "''").replace(/′/g, "'")                 // prime signs typed as characters

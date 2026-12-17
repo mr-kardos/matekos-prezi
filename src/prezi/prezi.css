@@ -929,3 +929,8 @@ span.tab .tab-sp{ display:inline-block; height:1px; }
 .ribbon .tb .lbl{ position:relative; top:-1.3px; }
 /* left panel: 15 % less room beside the slide pictures (27 px instead of 32 px on each side; --tk in 07-left-panel.js) */
 #slides .plist{ padding-left:5px; padding-right:6px; }
+
+/* "Frissítések keresése" while a newer version is out: the usual light red (the accent) */
+.pitem.has-update{ background:var(--accent); color:var(--on-accent); }
+.pitem.has-update:hover{ background:var(--accent); filter:brightness(1.08); }
+.pitem.has-update .phint{ color:inherit; opacity:.85; }

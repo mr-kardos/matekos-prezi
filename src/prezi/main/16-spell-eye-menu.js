@@ -454,9 +454,11 @@ async function runUpdateCheck(url) {
   $('#updVer').textContent = u.version + ` (most: ${APP_VERSION})`;
   $('#updMsg').innerHTML = esc(u.message || '').replace(/\n/g, '<br>');
   $('#updBox').hidden = false;
+  // the File menu's "Frissítések keresése" stands out (light red) while a newer version is out
+  const fu = document.getElementById('fUpdates'); if (fu) { fu.classList.add('has-update'); fu.title = 'Új verzió érhető el: ' + u.version; const fv = document.getElementById('fVer'); if (fv) fv.textContent = 'új: v' + u.version; }
   $('#updLater').onclick = () => { $('#updBox').hidden = true; };
   // only the app's own GitHub pages (the announcement file can never send teachers somewhere else)
-  $('#updGo').onclick = () => { $('#updBox').hidden = true; openLink(/^https:\/\/github\.com\/mr-kardos\/matekos-prezi(\/|$)/.test(u.url || '') ? u.url : 'https://github.com/mr-kardos/matekos-prezi/releases'); };
+  $('#updGo').onclick = () => { $('#updBox').hidden = true; openLink(/^https:\/\/github\.com\/mr-kardos\/matekos-prezi(\/|$)/.test(u.url || '') ? u.url : 'https://github.com/mr-kardos/matekos-prezi/releases/latest'); };
   return true;
 }
 setTimeout(() => runUpdateCheck(), 2500);

@@ -57,7 +57,7 @@ const CATS = [
   ['Függvények', [
     ['sin', '\\sin'], ['cos', '\\cos'], ['tg', '\\tg'], ['ctg', '\\ctg'], ['arcsin', '\\arcsin'], ['arccos', '\\arccos'], ['arc tg', '\\arctg'], ['arc ctg', '\\arcctg'],
     ['sh', '\\sh'], ['ch', '\\ch'], ['th', '\\th'],
-    ['log<sub>a</sub>', '\\log_{#?}#0'], ['lg', '\\lg'], ['ln', '\\ln'], ['log₂', '\\log_{2}'], ['exp', '\\exp'], ['e', '\\mathrm{e}', 'Euler-szám'], ['eˣ', '\\mathrm{e}^{#?}', 'e hatványa'],
+    ['log<sub>a</sub>', '\\log_{#?}#0'], ['lg', '\\lg'], ['ln', '\\ln'], ['log₂', '\\log_{2}'], ['exp', '\\exp'], ['e', 'e', 'Euler-szám'], ['eˣ', 'e^{#?}', 'e hatványa'],
     ['f(x)', 'f\\left(#?\\right)', 'Függvényérték'], ['f⁻¹', 'f^{-1}', 'Inverz függvény'], ['∘', '\\circ', 'Kompozíció'], ['f′', "#@'", 'Derivált'], ['f″', "#@''", 'Második derivált'],
     ['sgn', '\\operatorname{sgn}', 'Előjelfüggvény'], ['max', '\\max'], ['min', '\\min'], ['D<sub>f</sub>', 'D_{f}', 'Értelmezési tartomány'], ['R<sub>f</sub>', 'R_{f}', 'Értékkészlet'], ['↦', '\\mapsto', 'Hozzárendelés']
   ]],

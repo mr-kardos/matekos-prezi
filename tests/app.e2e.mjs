@@ -785,6 +785,7 @@ test('formula editor: only words that stay words are converted, no π from p_i, 
   const typeIn = async keys => {
     await openEd();
     await page.evaluate(() => { const mf = document.querySelector('#mdField'); mf.value = ''; mf.focus(); });
+    await page.waitForTimeout(100);                                      // (the field takes the focus before the first key)
     for (const k of keys) { if (k.startsWith('#')) await page.locator('#mdField').press(k.slice(1)); else await page.locator('#mdField').pressSequentially(k, { delay: 20 }); }
     await page.waitForTimeout(200);
     const v = await page.evaluate(() => document.querySelector('#mdField').value);
@@ -858,4 +859,46 @@ test('formula editor: only words that stay words are converted, no π from p_i, 
   const ang = await page.evaluate(() => { const m = [...document.querySelectorAll('#stage .math')].pop(); return ['2220', '2221', '2222'].map(c => m.querySelectorAll(`[data-c="${c}"]`).length); });
   assert.deepEqual(ang, [0, 0, 2], 'an angle is always drawn as ∢');
   noErrors('formula editor 1.7.3');
+});
+
+test('e and i are always italic (palette, pasted TeX, older formulas); a newer version: the update item is light red; links to the latest release', async () => {
+  await freshDoc('ei');
+  const openEd = async () => { await page.click('[data-cmd=math]'); assert.ok(await until(() => !document.querySelector('#mathDlg').hidden), 'formula editor opened'); };
+  await page.evaluate(() => { const s = window.mprezi.doc.slides[0]; s.objects = [{ id: 'ei', type: 'text', x: 100, y: 100, w: 800, h: 200, rot: 0, size: 32, color: '#000', align: 'left', doc: { type: 'doc', content: [{ type: 'paragraph' }] } }]; window.mprezi.commit(); window.mprezi.enterEdit('ei'); });
+  assert.ok(await until(() => !!window.mprezi.editor));
+  await page.evaluate(() => { window.__ed = () => window.mprezi.editor; });
+
+  // the palette's e
+  await openEd();
+  await page.evaluate(() => { const mf = document.querySelector('#mdField'); mf.value = ''; mf.focus(); [...document.querySelectorAll('#mkTabs [data-c]')].find(b => b.textContent.trim() === 'Függvények').click(); [...document.querySelectorAll('#mkPal .mk[data-i]')].find(b => b.title === 'Euler-szám').click(); });
+  assert.equal(await page.evaluate(() => document.querySelector('#mdField').value), 'e', 'Euler-szám: a plain e');
+  await page.keyboard.press('Escape'); await until(() => document.querySelector('#mathDlg').hidden);
+  // pasted TeX is corrected: a copied formula (HTML) and $…$ text
+  const texs = () => page.evaluate(() => { const r = []; window.__ed().state.doc.descendants(n => { if (n.type.name === 'math') r.push(n.attrs.tex); }); return r; });
+  await page.evaluate(() => { window.__ed().commands.setContent({ type: 'doc', content: [{ type: 'paragraph' }] }); window.__ed().commands.focus('end'); window.__ed().commands.insertContent('<p>x <span class="math" data-tex="\\mathrm{e}^{\\mathrm{i}x}">$\\mathrm{e}^{\\mathrm{i}x}$</span></p>'); });
+  assert.deepEqual(await texs(), ['e^{ix}'], 'a pasted formula');
+  await page.evaluate(() => { window.__ed().commands.setContent({ type: 'doc', content: [{ type: 'paragraph' }] }); window.__ed().commands.focus('end');
+    const dt = new DataTransfer(); dt.setData('text/plain', 'Euler: $\\mathrm{e}^{\\mathrm{i}\\pi}+1=0$'); window.__ed().view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+  assert.ok(await until(() => { let t = null; window.__ed().state.doc.descendants(n => { if (n.type.name === 'math') t = n.attrs.tex; }); return t === 'e^{i\\pi}+1=0'; }), 'pasted $…$ text: ' + JSON.stringify(await texs()));
+  // drawn: \mathrm{e} and \mathrm{i} (older files) look exactly like e and i
+  await page.evaluate(() => window.__ed().commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'math', attrs: { tex: '\\mathrm{e}+\\mathrm{i}', display: false, wrap: true } }, { type: 'text', text: ' ' }, { type: 'math', attrs: { tex: 'e+i', display: false, wrap: true } }] }] }));
+  assert.ok(await until(() => { const m = [...window.__ed().view.dom.querySelectorAll('.math')]; return m.length === 2 && m.every(x => x.querySelector('svg')); }));
+  const glyphs = await page.evaluate(() => [...window.__ed().view.dom.querySelectorAll('.math')].map(m => [...m.querySelectorAll('[data-c]')].map(g => g.getAttribute('data-c')).join(' ')));
+  assert.equal(glyphs[0], glyphs[1], 'the same italic letters: ' + glyphs);
+  // a newer version: "Frissítések keresése" is light red, and the links lead to the latest release
+  await page.route('https://raw.githubusercontent.com/mr-kardos/teszt/update.json*', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: '99.0.0', message: 'Új verzió', url: 'https://example.com/' }) }));
+  await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+  assert.equal(await page.evaluate(() => window.mprezi.runUpdateCheck('https://raw.githubusercontent.com/mr-kardos/teszt/update.json')), true);
+  const fu = await page.evaluate(() => { const b = document.querySelector('#fUpdates'), cs = getComputedStyle(b), acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    const probe = document.createElement('i'); probe.style.color = acc; document.body.appendChild(probe); const accRgb = getComputedStyle(probe).color; probe.remove();
+    return { cls: b.classList.contains('has-update'), bg: cs.backgroundColor, acc: accRgb, hint: document.querySelector('#fVer').textContent }; });
+  assert.ok(fu.cls && fu.bg === fu.acc, 'light red: ' + JSON.stringify(fu));
+  assert.equal(fu.hint, 'új: v99.0.0');
+  await page.evaluate(() => document.querySelector('#updGo').click());          // a link to another site: the app's own page instead
+  await page.evaluate(() => document.querySelector('#fUpdates').click());
+  assert.ok(await until(() => window.__opened.length === 2));
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['https://github.com/mr-kardos/matekos-prezi/releases/latest', 'https://github.com/mr-kardos/matekos-prezi/releases/latest']);
+  await page.unroute('https://raw.githubusercontent.com/mr-kardos/teszt/update.json*');
+  await page.evaluate(() => window.mprezi.exitEdit());
+  noErrors('e, i, updates');
 });

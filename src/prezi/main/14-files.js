@@ -418,7 +418,7 @@ function applyTheme(t) {
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 $('#fTheme').onclick = () => { closePops(); applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
 $('#fVer').textContent = 'v' + APP_VERSION;
-$('#fUpdates').onclick = () => { closePops(); openLink('https://github.com/mr-kardos/matekos-prezi/releases'); };
+$('#fUpdates').onclick = () => { closePops(); openLink('https://github.com/mr-kardos/matekos-prezi/releases/latest'); };
 /* a message at the bottom: long enough on screen to be read (longer messages stay longer, as in Matekos Doksi);
    a click closes it */
 function toast(t, ms) {

@@ -123,10 +123,18 @@ test('math italic Greek letters are drawn with the upright ones', () => {
 });
 
 test("MathLive's \\imaginaryI, \\exponentialE, \\differentialD, \\differencedelta become plain TeX (MathJax drew them red)", () => {
-  assert.equal(primesTeX(String.raw`\imaginaryI^2=-1`), String.raw`\mathrm{i}^2=-1`);
-  assert.equal(primesTeX(String.raw`\exponentialE^x+\imaginaryJ`), String.raw`\mathrm{e}^x+\mathrm{j}`);
+  assert.equal(primesTeX(String.raw`\imaginaryI^2=-1`), String.raw`i^2=-1`);
+  assert.equal(primesTeX(String.raw`\exponentialE^x+\imaginaryJ`), String.raw`e^x+j`);
   assert.equal(primesTeX(String.raw`\int x\,\differentialD x`), String.raw`\int x\,\mathrm{d} x`);
   assert.equal(primesTeX(String.raw`\differencedelta y`), String.raw`\Delta y`);
   assert.equal(primesTeX(String.raw`\imaginaryIx`), String.raw`\imaginaryIx`, 'only the whole command');
   assert.equal(primesTeX(String.raw`\operatorname{\mathrm{lnko}}(a;b)+\operatorname*{\mathrm{arg\,max}}`), String.raw`\operatorname{lnko}(a;b)+\operatorname*{arg\,max}`);
+});
+
+test('e and i are always italic letters: \\mathrm{e}, \\mathrm i (also pasted) become e, i – \\mathrm{d} stays upright', () => {
+  assert.equal(primesTeX(String.raw`\mathrm{e}^{\mathrm{i}\pi}+1=0`), String.raw`e^{i\pi}+1=0`);
+  assert.equal(primesTeX(String.raw`2\cdot\mathrm{e}+\mathrm i`), String.raw`2\cdot e+i`, 'no \\cdote');
+  assert.equal(primesTeX(String.raw`\mathrm{ e }^x\,\mathrm{d}x`), String.raw`e^x\,\mathrm{d}x`);
+  assert.equal(primesTeX(String.raw`\mathrm{ex}+\mathrm{id}+\mathrm{exp}`), String.raw`\mathrm{ex}+\mathrm{id}+\mathrm{exp}`, 'only the single letters');
+  assert.equal(primesTeX(String.raw`\cdot\exponentialE`), String.raw`\cdot e`);
 });
