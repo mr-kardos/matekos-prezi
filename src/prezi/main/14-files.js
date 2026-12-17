@@ -364,7 +364,7 @@ let editedNow = false;                 // changes made since the app started (a 
 /** Unsaved changes when the window is closed: save / quit without saving / stay. */
 function quitBox() {
   return dialogBox('A bemutatóban nem mentett módosítások vannak. Mentsem kilépés előtt?',
-    [{label: 'Mégse', value: 'stay'}, {label: 'Kilépés mentés nélkül', value: 'quit', cls: 'danger'}, {label: 'Mentés és kilépés', value: 'save', cls: 'primary'}], 'save', 'stay');
+    [{label: 'Mégse', value: 'stay'}, {label: 'Kilépés mentés nélkül', value: 'quit'}, {label: 'Mentés és kilépés', value: 'save', cls: 'primary'}], 'save', 'stay');
 }
 async function newPresentation() {
   if (!await okToReplace('Új bemutatót kezdesz. A mostani nem mentett módosításai elvesznek. Folytatod?', 'Új bemutató')) return false;

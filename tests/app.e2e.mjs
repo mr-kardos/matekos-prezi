@@ -790,8 +790,11 @@ test('formula editor: only words that stay words are converted, no π from p_i, 
     const v = await page.evaluate(() => document.querySelector('#mdField').value);
     await page.keyboard.press('Escape');
     assert.ok(await until(() => document.querySelector('#mathDlg').hidden), 'formula editor closed');
-    return v.replace(/\s+/g, '');
+    return v.replace(/\s+/g, '').replace(/\\operatorname\{\\mathrm\{(\w+)\}\}/g, '\\operatorname{$1}');   // (saved without the \mathrm: primesTeX)
   };
+  const rawIn = async keys => { await openEd(); await page.evaluate(() => { const mf = document.querySelector('#mdField'); mf.value = ''; mf.focus(); });
+    await page.locator('#mdField').pressSequentially(keys, { delay: 20 }); await page.waitForTimeout(150);
+    const v = await page.evaluate(() => document.querySelector('#mdField').value); await page.keyboard.press('Escape'); await until(() => document.querySelector('#mathDlg').hidden); return v; };
   // a letter in an index is no part of a word before it (p_i is no π)
   assert.equal(await typeIn(['p_i']), 'p_{i}');
   assert.equal(await typeIn(['p^i']), 'p^{i}');
@@ -804,7 +807,10 @@ test('formula editor: only words that stay words are converted, no π from p_i, 
   assert.equal(await typeIn(['dx']), '\\mathrm{d}x', 'no \\differentialD');
   assert.equal(await typeIn(['5cm+3dkg']), '5\\text{cm}+3\\text{dkg}', 'units are upright text, and the typing goes on in math');
   assert.equal(await typeIn(['2dm x']), '2\\text{dm}x');
-  assert.equal(await typeIn(['8kg+1mm+2km']), '8\\text{kg}+1\\text{mm}+2\\text{km}');
+  assert.equal(await typeIn(['8kg+1mm+2km+5ml']), '8\\text{kg}+1\\text{mm}+2\\text{km}+5\\text{ml}');
+  assert.equal(await rawIn('5cm'), '5\\text{ cm}', 'a unit after a space');
+  assert.equal(await typeIn(['lnko(a;b)+LNKO']), '\\operatorname{lnko}(a;b)+\\operatorname{LNKO}');
+  assert.equal(await typeIn(['lkkt+LKKT+lnx']), '\\operatorname{lkkt}+\\operatorname{LKKT}+\\lnx', 'ln still works (lnko starts with it)');
   // symbols: <= and >= (=> stays)
   assert.equal(await typeIn(['a<=b']), 'a\\leb');
   assert.equal(await typeIn(['a>=b']), 'a\\geb');
@@ -818,12 +824,25 @@ test('formula editor: only words that stay words are converted, no π from p_i, 
   assert.ok(['Kerek zárójel', 'Szögletes zárójel', 'Kapcsos zárójel'].every(t => basics.includes(t)), 'the brackets have names');
   assert.ok(!basics.includes('Pontok') && !basics.includes('Középső pontok'), 'the dots left Alapok');
   const other = await tab('Egyéb');
-  assert.ok(other.includes('Pontok') && other.includes('Középső pontok') && other.some(t => /Álló szöveg/.test(t)), 'Egyéb: ' + other);
+  assert.ok(other.includes('Pontok') && other.includes('Középső pontok') && other.some(t => /^Szöveg a képletben/.test(t)), 'Egyéb: ' + other);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#mkPal .mk[data-i]')].find(b => /^Szöveg a képletben/.test(b.title)).textContent), 'Szöveg');
   assert.ok((await tab('Görög')).includes('Fok'), 'the degree sign among the Greek letters');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mkTabs [data-c]')].map(b => b.textContent.trim()).slice(-2)), ['Mértékegységek', 'Egyéb'], 'the units tab before Egyéb');
+  assert.ok(basics.includes('Ezrelék') && basics.some(t => /^Szakaszos tizedes tört/.test(t)));
+  const sets = await tab('Halmazok'), logic = await tab('Logika'), geo = await tab('Geometria');
+  assert.ok(sets.includes('Nemnegatív valós számok') && sets.includes('Nemnegatív egész számok'));
+  assert.ok(logic.includes('Nem következik') && logic.includes('Bizonyítás vége') && logic.includes('Tehát'));
+  assert.ok(geo.includes('Nem párhuzamos') && geo.includes('Szög') && !geo.includes('Irányított szög'));
+  // a unit button: upright text after a space, and the typing goes on in math
+  await page.evaluate(() => { const mf = document.querySelector('#mdField'); mf.value = '2'; mf.focus(); mf.executeCommand('moveToMathfieldEnd'); });
+  await tab('Mértékegységek');
+  await page.evaluate(() => [...document.querySelectorAll('#mkPal .mk[data-i]')].find(b => b.textContent === 'cm²').click());
+  await page.locator('#mdField').pressSequentially('+1', { delay: 20 });
+  assert.equal(await page.evaluate(() => document.querySelector('#mdField').value), '2\\text{ cm}^2+1');
   // the upright text button: \text{…} to type into
   await page.evaluate(() => { const mf = document.querySelector('#mdField'); mf.value = ''; mf.focus(); });
   await tab('Egyéb');
-  await page.evaluate(() => [...document.querySelectorAll('#mkPal .mk[data-i]')].find(b => /Álló szöveg/.test(b.title)).click());
+  await page.evaluate(() => [...document.querySelectorAll('#mkPal .mk[data-i]')].find(b => /^Szöveg a képletben/.test(b.title)).click());
   await page.locator('#mdField').pressSequentially('ha sin x', { delay: 20 });
   await page.locator('#mdField').press('ArrowRight');                  // at the end: back to the formula
   await page.locator('#mdField').pressSequentially('+sinx', { delay: 20 });
@@ -831,10 +850,12 @@ test('formula editor: only words that stay words are converted, no π from p_i, 
   await page.keyboard.press('Escape');
   await until(() => document.querySelector('#mathDlg').hidden);
   // formulas saved with MathLive's own commands draw (no red TeX)
-  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'math', attrs: { tex: String.raw`\imaginaryI^2+\exponentialE^x+\int x\,\differentialD x+\differencedelta y`, display: false, wrap: true } }] }] };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'math', attrs: { tex: String.raw`\imaginaryI^2+\exponentialE^x+\int x\,\differentialD x+\differencedelta y`, display: false, wrap: true } }, { type: 'math', attrs: { tex: String.raw`\angle A+\measuredangle B`, display: false, wrap: true } }] }] };
   await openNoWait(await makeFile(base([{ id: 's1', template: 'ures', anims: [], objects: [box('m', doc)] }])), 'mlparancs.mprezi');
   assert.ok(await until(() => window.mprezi.doc?.title === 'mlparancs'));
-  assert.ok(await until(() => !!document.querySelector('#stage .math svg')), 'drawn');
+  assert.ok(await until(() => { const m = [...document.querySelectorAll('#stage .math')]; return m.length === 2 && m.every(x => x.querySelector('svg')); }), 'drawn');
   assert.equal(await page.evaluate(() => document.querySelectorAll('#stage .math .merr, #stage .math [data-mjx-error]').length), 0, 'no red TeX');
+  const ang = await page.evaluate(() => { const m = [...document.querySelectorAll('#stage .math')].pop(); return ['2220', '2221', '2222'].map(c => m.querySelectorAll(`[data-c="${c}"]`).length); });
+  assert.deepEqual(ang, [0, 0, 2], 'an angle is always drawn as ∢');
   noErrors('formula editor 1.7.3');
 });

@@ -262,6 +262,11 @@ Browser test version: `npm run build:web` → one self-contained `dist-web/index
     are written and drawn as plain TeX (they showed as red TeX);
   * formula palette: the two "…" buttons moved to Egyéb, with a new "Álló szöveg" (upright text, `\text`) button
     (→ at its end goes back to the formula); the three bracket buttons have their names; ° also among the Greek letters.
+  * formula editor: a Mértékegységek tab (lengths, areas, volumes, capacities, masses, times, km/h, m/s, °C, Ft) – units
+    are upright text after a space (`\text{ cm}`), typed or from the buttons; typed `ml`, `lnko`/`LNKO`, `lkkt`/`LKKT`;
+    new signs: ‰, repeating decimals (a dot over the digit), ℝ₀⁺, ℤ₀⁺, ⇏, ∎, ∦; the text button is "Szöveg";
+  * an angle is always drawn as ∢ (`\angle` and `\measuredangle` too, also in older files);
+  * unsaved changes when closing: Mégse, Kilépés mentés nélkül, Mentés és kilépés – only the last one red.
 
 ## Export
 

@@ -17,7 +17,8 @@ for (const [path, url] of Object.entries(FONT_FILES)) {
 
 const MACROS = {
   arctg: '\\operatorname{arc\\,tg}', arcctg: '\\operatorname{arc\\,ctg}',
-  R: '\\mathbb{R}', N: '\\mathbb{N}', Z: '\\mathbb{Z}', Q: '\\mathbb{Q}'
+  R: '\\mathbb{R}', N: '\\mathbb{N}', Z: '\\mathbb{Z}', Q: '\\mathbb{Q}',
+  angle: '\\sphericalangle', measuredangle: '\\sphericalangle'         // an angle: ∢, as in the final formula
 };
 
 const GREEK = {
@@ -41,11 +42,11 @@ const FREQUENT = [
 const CATS = [
   ['Alapok', [
     ['+', '+'], ['−', '-'], ['·', '\\cdot', 'Szorzás'], ['×', '\\times', 'Kereszt'], [':', ':', 'Osztás'], ['÷', '\\div'], ['=', '='], ['≠', '\\ne'], ['≈', '\\approx'], ['≡', '\\equiv', 'Azonosan egyenlő'],
-    ['<', '<'], ['>', '>'], ['≤', '\\le'], ['≥', '\\ge'], ['≪', '\\ll'], ['≫', '\\gg'], ['±', '\\pm', 'Plusz-mínusz'], ['∓', '\\mp', 'Mínusz-plusz'], ['%', '\\%'], ['!', '!', 'Faktoriális'],
+    ['<', '<'], ['>', '>'], ['≤', '\\le'], ['≥', '\\ge'], ['≪', '\\ll'], ['≫', '\\gg'], ['±', '\\pm', 'Plusz-mínusz'], ['∓', '\\mp', 'Mínusz-plusz'], ['%', '\\%'], ['‰', '‰', 'Ezrelék'], ['!', '!', 'Faktoriális'],
     ['<span class="fr"><i>a</i><b></b><i>b</i></span>', '\\frac{#@}{#?}', 'Tört'], ['▢<span class="fr"><i>▢</i><b></b><i>▢</i></span>', '#?\\frac{#?}{#?}', 'Vegyes szám'],
     ['√▢', '\\sqrt{#0}', 'Négyzetgyök'], ['ⁿ√▢', '\\sqrt[#?]{#0}', 'n-edik gyök'], ['x²', '#@^{2}', 'Négyzet'], ['x³', '#@^{3}', 'Köb'], ['xⁿ', '#@^{#?}', 'Hatvány'], ['xₙ', '#@_{#?}', 'Alsó index'], ['xₙᵐ', '#@_{#?}^{#?}', 'Alsó és felső index'], ['10ⁿ', '10^{#?}', 'Tíz hatványa'],
     ['( )', '\\left(#0\\right)', 'Kerek zárójel'], ['[ ]', '\\left[#0\\right]', 'Szögletes zárójel'], ['{ }', '\\left\\{#0\\right\\}', 'Kapcsos zárójel'], ['|x|', '\\left|#0\\right|', 'Abszolútérték'], ['⌊x⌋', '\\lfloor #0\\rfloor', 'Alsó egészrész'], ['⌈x⌉', '\\lceil #0\\rceil', 'Felső egészrész'],
-    ['x̄', '\\overline{#0}', 'Felülvonás'], ['x̲', '\\underline{#0}', 'Aláhúzás'], ['∣', '\\mid', 'Osztója'], ['∤', '\\nmid', 'Nem osztója'], ['mod', '\\equiv#?\\pmod{#?}', 'Kongruencia (mod)']
+    ['x̄', '\\overline{#0}', 'Felülvonás'], ['x̲', '\\underline{#0}', 'Aláhúzás'], ['0,3̇', '\\dot{#0}', 'Szakaszos tizedes tört: pont a számjegy fölött'], ['∣', '\\mid', 'Osztója'], ['∤', '\\nmid', 'Nem osztója'], ['mod', '\\equiv#?\\pmod{#?}', 'Kongruencia (mod)']
   ]],
   ['Görög', [
     ...'alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega'.split(' ').map(n => [GREEK[n], '\\' + n, n]),
@@ -71,19 +72,19 @@ const CATS = [
   ]],
   ['Halmazok', [
     ['ℕ', '\\mathbb{N}', 'Természetes számok'], ['ℤ', '\\mathbb{Z}', 'Egész számok'], ['ℚ', '\\mathbb{Q}', 'Racionális számok'], ['ℚ*', '\\mathbb{Q}^{*}', 'Irracionális számok'], ['ℝ', '\\mathbb{R}', 'Valós számok'], ['ℂ', '\\mathbb{C}', 'Komplex számok'],
-    ['ℕ⁺', '\\mathbb{N}^{+}'], ['ℤ⁺', '\\mathbb{Z}^{+}'], ['ℤ⁻', '\\mathbb{Z}^{-}'], ['ℝ⁺', '\\mathbb{R}^{+}'], ['ℝ⁻', '\\mathbb{R}^{-}'], ['ℝ∖{0}', '\\mathbb{R}\\setminus\\left\\{0\\right\\}'],
+    ['ℕ⁺', '\\mathbb{N}^{+}'], ['ℤ⁺', '\\mathbb{Z}^{+}'], ['ℤ⁻', '\\mathbb{Z}^{-}'], ['ℝ⁺', '\\mathbb{R}^{+}'], ['ℝ⁻', '\\mathbb{R}^{-}'], ['ℝ₀⁺', '\\mathbb{R}_{0}^{+}', 'Nemnegatív valós számok'], ['ℤ₀⁺', '\\mathbb{Z}_{0}^{+}', 'Nemnegatív egész számok'], ['ℝ∖{0}', '\\mathbb{R}\\setminus\\left\\{0\\right\\}'],
     ['∈', '\\in', 'Eleme'], ['∉', '\\notin', 'Nem eleme'], ['∋', '\\ni'], ['⊂', '\\subset', 'Valódi része'], ['⊆', '\\subseteq', 'Része'], ['⊄', '\\not\\subset'], ['⊃', '\\supset'], ['⊇', '\\supseteq'],
     ['∪', '\\cup', 'Unió'], ['∩', '\\cap', 'Metszet'], ['∖', '\\setminus', 'Különbség'], ['∅', '\\emptyset', 'Üres halmaz'], ['Ā', '\\overline{#0}', 'Komplementer'], ['|A|', '\\left|#0\\right|', 'Elemszám'], ['×', '\\times', 'Descartes-szorzat'],
     ['{x | …}', '\\left\\{#?\\mid #?\\right\\}', 'Halmaz megadása'], [']a;b[', '\\left]#?;#?\\right[', 'Nyílt intervallum'], ['[a;b]', '\\left[#?;#?\\right]', 'Zárt intervallum'], ['[a;b[', '\\left[#?;#?\\right[', 'Balról zárt'], [']a;b]', '\\left]#?;#?\\right]', 'Jobbról zárt']
   ]],
   ['Logika', [
-    ['∧', '\\land', 'és'], ['∨', '\\lor', 'vagy'], ['¬', '\\neg', 'nem'], ['⇒', '\\Rightarrow', 'Következik'], ['⇐', '\\Leftarrow'], ['⇔', '\\Leftrightarrow', 'Akkor és csak akkor'],
-    ['∀', '\\forall', 'Minden'], ['∃', '\\exists', 'Létezik'], ['∄', '\\nexists', 'Nem létezik'], ['→', '\\to'], ['↔', '\\leftrightarrow'], ['⊕', '\\oplus', 'Kizáró vagy'], ['∴', '\\therefore', 'Tehát'], ['Ā', '\\overline{#0}', 'Tagadás (felülvonás)']
+    ['∧', '\\land', 'és'], ['∨', '\\lor', 'vagy'], ['¬', '\\neg', 'nem'], ['⇒', '\\Rightarrow', 'Következik'], ['⇏', '\\nRightarrow', 'Nem következik'], ['⇐', '\\Leftarrow'], ['⇔', '\\Leftrightarrow', 'Akkor és csak akkor'],
+    ['∀', '\\forall', 'Minden'], ['∃', '\\exists', 'Létezik'], ['∄', '\\nexists', 'Nem létezik'], ['→', '\\to'], ['↔', '\\leftrightarrow'], ['⊕', '\\oplus', 'Kizáró vagy'], ['∴', '\\therefore', 'Tehát'], ['∎', '∎', 'Bizonyítás vége'], ['Ā', '\\overline{#0}', 'Tagadás (felülvonás)']
   ]],
   ['Geometria', [
     ['a⃗', '\\vec{#0}', 'Vektor'], ['AB⃗', '\\overrightarrow{#0}', 'Vektor (két pont)'], ['AB̅', '\\overline{#0}', 'Szakasz'], ['x̲', '\\underline{#0}', 'Aláhúzás'], ['â', '\\hat{#0}'], ['|AB|', '\\left|#0\\right|', 'Hossz'],
-    ['∠', '\\angle', 'Szög'], ['∢', '\\measuredangle', 'Irányított szög'], ['°', '\\degree', 'Fok'], ['′', "'", 'Vessző (perc, derivált)'], ['″', "''", 'Két vessző'],
-    ['⊥', '\\perp', 'Merőleges'], ['∥', '\\parallel', 'Párhuzamos'], ['△', '\\triangle', 'Háromszög'], ['≅', '\\cong', 'Egybevágó'], ['∼', '\\sim', 'Hasonló'], ['AB⌒', '\\overset{\\frown}{#0}', 'Ív'],
+    ['∢', '\\sphericalangle', 'Szög'], ['°', '\\degree', 'Fok'], ['′', "'", 'Vessző (perc, derivált)'], ['″', "''", 'Két vessző'],
+    ['⊥', '\\perp', 'Merőleges'], ['∥', '\\parallel', 'Párhuzamos'], ['∦', '\\nparallel', 'Nem párhuzamos'], ['△', '\\triangle', 'Háromszög'], ['≅', '\\cong', 'Egybevágó'], ['∼', '\\sim', 'Hasonló'], ['AB⌒', '\\overset{\\frown}{#0}', 'Ív'],
     ['(x;y)', '\\left(#?;#?\\right)', 'Pont / koordináták'], ['<span class="col">x<br>y</span>', '\\begin{pmatrix}#?\\\\#?\\end{pmatrix}', 'Oszlopvektor'], ['d(P;e)', 'd\\left(#?;#?\\right)', 'Távolság'], ['×', '\\times', 'Vektoriális szorzat'], ['·', '\\cdot', 'Skaláris szorzat']
   ]],
   ['Többsoros', [
@@ -109,9 +110,18 @@ const CATS = [
   ['Nyilak', [
     ['→', '\\to'], ['←', '\\leftarrow'], ['↔', '\\leftrightarrow'], ['⇒', '\\Rightarrow'], ['⇐', '\\Leftarrow'], ['⇔', '\\Leftrightarrow'], ['↦', '\\mapsto'], ['↑', '\\uparrow'], ['↓', '\\downarrow'], ['⟶', '\\longrightarrow'], ['⟹', '\\Longrightarrow']
   ]],
+  // units: upright text after a space (5 cm), as the typed ones (WORDS)
+  ['Mértékegységek', [
+    ...'mm cm dm m km'.split(' ').map(u => [u, `\\text{ ${u}}`]),
+    ...'mm cm dm m km'.split(' ').map(u => [u + '²', `\\text{ ${u}}^{2}`]), ['ha', '\\text{ ha}', 'hektár'],
+    ...'mm cm dm m'.split(' ').map(u => [u + '³', `\\text{ ${u}}^{3}`]),
+    ...'ml cl dl l hl'.split(' ').map(u => [u, `\\text{ ${u}}`]),
+    ...'mg g dkg kg t'.split(' ').map(u => [u, `\\text{ ${u}}`]),
+    ...'s min h'.split(' ').map(u => [u, `\\text{ ${u}}`]), ['km/h', '\\text{ km/h}'], ['m/s', '\\text{ m/s}'], ['°C', '\\text{ °C}', 'Celsius-fok'], ['Ft', '\\text{ Ft}', 'forint']
+  ]],
   ['Egyéb', [
     ['Space', '\\ ', 'Szóköz'], ['Nagy space', '\\quad', 'Nagy szóköz (\\quad)'], ['Óriás space', '\\qquad', 'Óriás szóköz (\\qquad)'], ['<span style="border:1.5px solid currentColor;padding:0 4px">x</span>', '\\boxed{#0}', 'Bekeretezés (\\boxed)'],
-    ['…', '\\ldots', 'Pontok'], ['⋯', '\\cdots', 'Középső pontok'], ['Aa', '\\text{#?}', 'Álló szöveg a képletben (\\text) – a végén a → nyíllal vissza a képletbe']
+    ['…', '\\ldots', 'Pontok'], ['⋯', '\\cdots', 'Középső pontok'], ['Szöveg', '\\text{#?}', 'Szöveg a képletben (\\text) – a végén a → nyíllal vissza a képletbe']
   ]]
 ];
 /* ---- the dialog ---- */
@@ -224,6 +234,7 @@ function insert(tpl) {
   // upright text: MathLive takes no empty box in \text{}, so the typing goes on in its text mode
   if (tpl === '\\text{#?}') { mf.executeCommand(['switchMode', 'text']); return; }
   if (typeof mf.executeCommand === 'function') mf.executeCommand(['insert', tpl, { selectionMode: 'placeholder', focus: true, format: 'latex' }]);
+  if (/^\\text\{ /.test(tpl)) { afterUnit = true; try { mf.mode = 'math'; } catch (e) { /* older MathLive */ } }   // a unit: on in math
   syncFromField();
   fitSoon();
 }
@@ -537,9 +548,10 @@ const WORDS = {
   arsinh: '\\operatorname{arsinh}', arcosh: '\\operatorname{arcosh}', arccosh: '\\operatorname{arccosh}', artanh: '\\operatorname{artanh}', arctanh: '\\operatorname{arctanh}', arcsech: '\\operatorname{arcsech}', arccsch: '\\operatorname{arccsch}',
   log: '\\log_{#?}', ln: '\\ln', lg: '\\lg', exp: '\\exp',
   lim: '\\lim_{#?\\to#?}', liminf: '\\liminf_{#?}', limsup: '\\limsup_{#?}',
+  lnko: '\\operatorname{lnko}', LNKO: '\\operatorname{LNKO}', lkkt: '\\operatorname{lkkt}', LKKT: '\\operatorname{LKKT}',
   max: '\\max', min: '\\min', det: '\\det', arg: '\\arg', gcd: '\\gcd', lcm: '\\operatorname{lcm}', Re: '\\operatorname{Re}', Im: '\\operatorname{Im}', erf: '\\operatorname{erf}', erfc: '\\operatorname{erfc}',
   argmax: '\\operatorname*{arg\\,max}_{#?}', argmin: '\\operatorname*{arg\\,min}_{#?}', mod: '\\bmod{#?}',
-  mm: '\\text{mm}', cm: '\\text{cm}', dm: '\\text{dm}', km: '\\text{km}', kg: '\\text{kg}', dkg: '\\text{dkg}',
+  mm: '\\text{ mm}', cm: '\\text{ cm}', dm: '\\text{ dm}', km: '\\text{ km}', kg: '\\text{ kg}', dkg: '\\text{ dkg}', ml: '\\text{ ml}',   // units: after a space
   sint: '\\sin t', dx: '\\mathrm{d}x', dy: '\\mathrm{d}y', dt: '\\mathrm{d}t'
 };
 let lbuf = '';

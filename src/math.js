@@ -28,6 +28,8 @@ export function mjConfig(key, local, onReady) {
         sh: '\\operatorname{sh}', ch: '\\operatorname{ch}', th: '\\operatorname{th}', cth: '\\operatorname{cth}',
         R: '\\mathbb{R}', N: '\\mathbb{N}', Z: '\\mathbb{Z}', Q: '\\mathbb{Q}',
         degree: '{\\nobreak\\mathord{\u00b0}}',
+        // an angle is always written as in Hungarian schools: ∢
+        angle: '\\sphericalangle', measuredangle: '\\sphericalangle',
         // what MathLive (the formula editor) wrote for i, e, d and Δ: formulas saved with them draw too
         imaginaryI: '\\mathrm{i}', imaginaryJ: '\\mathrm{j}', exponentialE: '\\mathrm{e}', differentialD: '\\mathrm{d}', differencedelta: '\\Delta'
       }
